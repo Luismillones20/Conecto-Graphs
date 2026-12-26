@@ -1,6 +1,7 @@
 // Lecturas y escrituras, con las reglas que antes imponían PostgreSQL y sus triggers (migraciones 003 a 006).
 import { transaction } from './database.js';
-import { httpError } from '../services/validate.js';
+import { classify, isIdeaRelation } from '../services/graph.js';
+import { httpError, IDEA_RELATION_TYPES, JUSTIFICATION_MAX, SYMMETRIC_TYPES } from '../services/validate.js';
 
 const read = (fn) => transaction('readonly', fn);
 const write = (fn) => transaction('readwrite', fn);
@@ -110,7 +111,15 @@ const newRelation = (from, to, type, at) => ({
   id: crypto.randomUUID(), source_annotation_id: from, target_annotation_id: to, relation_type: type, created_at: at, ended_at: null,
 });
 
-export const createRelation = (sourceId, targetId, type) => write((t) => addRelation(t, newRelation(sourceId, targetId, type, now())));
+// Vínculo entre fragmentos. No sirve para relacionar ideas ni para apuntar a algo sin confirmar.
+export const createRelation = (sourceId, targetId, type) => write(async (t) => {
+  const source = await t.get('annotations', sourceId);
+  if (source && sourceId !== targetId && (await t.get('annotations', targetId))?.category === 'IDEA_CONTEXT') {
+    if (source.category === 'IDEA_CONTEXT') throw httpError('Entre ideas, usa una relación entre ideas con justificación', 409);
+    await requireConfirmedIdea(t, targetId);
+  }
+  return addRelation(t, newRelation(sourceId, targetId, type, now()));
+});
 
 async function requireIdea(t, ideaId) {
   const idea = await t.get('annotations', ideaId);
@@ -200,7 +209,10 @@ export const updateAnnotation = (id, { note, category, ideaId, resolved }) => wr
   if (ideaId) await requireIdea(t, ideaId);
 
   const changed = next !== current.category;
-  if (changed && current.category === 'IDEA_CONTEXT') await requireNoDossier(t, id);
+  if (changed && current.category === 'IDEA_CONTEXT') {
+    await requireNoDossier(t, id);
+    await requireNoIdeaRelations(t, id);
+  }
 
   // Vínculos actuales con ideas, según el label que tenía.
   const active = [];
@@ -214,6 +226,11 @@ export const updateAnnotation = (id, { note, category, ideaId, resolved }) => wr
   let targets = ideaId === undefined ? active.map((r) => r.target_annotation_id) : ideaId ? [ideaId] : [];
   if (next === 'IDEA_CONTEXT') targets = [];
   if (evidence(next) && targets.length > 1) throw httpError('Está vinculada a varias ideas: elige una como destino', 409);
+
+  // Solo se valida lo que crea un vínculo nuevo: los anteriores se conservan tal como están.
+  for (const target of targets) {
+    if (changed || !active.some((r) => r.target_annotation_id === target)) await requireConfirmedIdea(t, target);
+  }
 
   const at = now();
   let resolvedAt = null;
@@ -238,4 +255,73 @@ export const updateAnnotation = (id, { note, category, ideaId, resolved }) => wr
   for (const target of targets) await link(t, id, target, next, at);
   await assertIntegrity(t, id, { requireDestination: changed });
   return one(t, id);
+});
+
+// ---------- Grafo de ideas ----------
+// Operaciones propias del grafo: el guardado de anotaciones no interviene.
+
+// Destino válido: idea confirmada. Si no existe o no es Idea / Contexto, responde la regla habitual.
+async function requireConfirmedIdea(t, id) {
+  if ((await t.get('annotations', id))?.category !== 'IDEA_CONTEXT') return;
+  const state = classify({ annotations: await t.all('annotations'), versions: await t.all('versions'), relations: await t.all('relations') });
+  if (state.get(id) !== 'idea') throw httpError('El destino debe ser una idea confirmada', 409);
+}
+
+// Para el alta de una anotación, que se comprueba antes de guardarla.
+export const checkDestination = (id) => read((t) => requireConfirmedIdea(t, id));
+
+async function requireNoIdeaRelations(t, id) {
+  const touching = [...await t.by('relations', 'source_annotation_id', id), ...await t.by('relations', 'target_annotation_id', id)];
+  if (touching.some((r) => !r.ended_at && isIdeaRelation(r))) {
+    throw httpError('Esta idea tiene relaciones con otras ideas: retíralas primero', 409);
+  }
+}
+
+export const markAnnotationAsIdea = (id, isIdea) => write(async (t) => {
+  const current = await t.get('annotations', id);
+  if (!current) throw httpError('Anotación no encontrada', 404);
+  if (current.category !== 'IDEA_CONTEXT') throw httpError('Solo una Idea / Contexto puede marcarse como idea o contexto');
+  if (!isIdea) await requireNoIdeaRelations(t, id);
+  await t.put('annotations', { ...current, is_idea: isIdea });
+  return one(t, id);
+});
+
+// Lo que debe cumplir una relación activa entre ideas, sea nueva o restaurada de una copia.
+export async function checkIdeaRelation(t, { source_annotation_id: from, target_annotation_id: to, relation_type: type, justification }) {
+  if (from === to) throw httpError('Una idea no puede relacionarse consigo misma');
+  const source = await t.get('annotations', from);
+  const target = await t.get('annotations', to);
+  if (!source || !target) throw httpError('La idea indicada no existe', 404);
+  if (source.category !== 'IDEA_CONTEXT' || target.category !== 'IDEA_CONTEXT') throw httpError('Solo se relacionan ideas entre sí', 409);
+  if (source.source_id !== target.source_id) throw httpError('Las dos ideas deben ser del mismo documento', 409);
+  if (source.is_idea === false || target.is_idea === false) throw httpError('Un contexto no se relaciona como idea', 409);
+  if (typeof justification !== 'string' || !justification.trim()) throw httpError('Escribe una justificación', 409);
+  if (justification.length > JUSTIFICATION_MAX) throw httpError(`La justificación supera ${JUSTIFICATION_MAX} caracteres`);
+  if (SYMMETRIC_TYPES.includes(type) && (await t.by('relations', 'active_key', `${to}|${from}|${type}`)).length) {
+    throw httpError('Esa relación ya existe', 409);
+  }
+}
+
+export const createIdeaRelation = (from, to, type, justification) => write(async (t) => {
+  if (!IDEA_RELATION_TYPES.includes(type)) throw httpError('Tipo de relación entre ideas desconocido');
+  const relation = { ...newRelation(from, to, type, now()), justification };
+  await checkIdeaRelation(t, relation);
+  const state = classify({ annotations: await t.all('annotations'), versions: await t.all('versions'), relations: await t.all('relations') });
+  if (state.get(from) !== 'idea' || state.get(to) !== 'idea') throw httpError('Confirma primero que las dos son ideas', 409);
+  return addRelation(t, relation); // rechaza el duplicado exacto
+});
+
+// Retirar cierra la relación con fecha. Los vínculos de evidencia y preguntas no pasan por aquí.
+export const endIdeaRelation = (id) => write(async (t) => {
+  const found = await t.get('relations', id);
+  if (!found || found.ended_at) throw httpError('Relación no encontrada', 404);
+  const source = await t.get('annotations', found.source_annotation_id);
+  const target = await t.get('annotations', found.target_annotation_id);
+  if (!isIdeaRelation(found) && (['SUPPORTS', 'CONTRADICTS'].includes(found.relation_type)
+    || source.category !== 'IDEA_CONTEXT' || target.category !== 'IDEA_CONTEXT')) {
+    throw httpError('No es una relación entre ideas');
+  }
+  const ended = { ...publicRelation(found), ended_at: now() };
+  await t.put('relations', ended);
+  return ended;
 });

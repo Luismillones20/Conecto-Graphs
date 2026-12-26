@@ -12,7 +12,7 @@ En `chrome://extensions`, activa el modo desarrollador, **Cargar descomprimida**
 
 Todo se guarda automáticamente en IndexedDB, dentro del perfil de Chrome: no hace falta exportar nada para conservarlo.
 
-- **Si desinstalas la extensión o borras el perfil, se pierden.** Guarda copias: panel → **Tus datos: guardado y copias** → **Crear copia de seguridad**.
+- **Si desinstalas la extensión o borras el perfil, se pierden.** Guarda copias: panel → **Anotaciones** → **Tus datos: guardado y copias** → **Crear copia de seguridad**.
 - **Recuperar copia de seguridad** valida el archivo entero y lo escribe en una sola transacción. No duplica lo que ya tienes ni sobrescribe: si algo difiere, conserva lo de aquí y lo avisa.
 - La copia lleva fuentes, anotaciones, anclas de PDF, relaciones e historial. No lleva los PDF, ni la dirección desde la que los abriste, ni los accesos a archivos: al restaurar en otro equipo, abre cada PDF de nuevo y los resaltados reaparecen.
 - No hay sincronización entre navegadores ni cifrado propio.
@@ -27,17 +27,29 @@ Si usaste una versión con backend, su exportación JSON se puede restaurar aqu�
 
 | Label | Vínculo con una idea |
 |---|---|
-| Idea / Contexto | ninguno; abre su propio expediente |
+| Idea / Contexto | ninguno; abre su propio expediente, donde eliges si es idea o contexto |
 | Respalda | obligatorio |
 | Contradice | obligatorio |
 | Pregunta abierta | opcional; se puede resolver y reabrir |
 
 3. **Expedientes** muestra cada idea con su estado, evidencias, preguntas y cronología.
    Cada respaldo o contradicción tiene **una sola** idea de destino. Puedes cambiarla desde la anotación o **retirarla del expediente**: el vínculo se cierra con fecha, pasa a **Vínculos anteriores** y deja de contar. Nada se borra.
-4. **Anotaciones** permite buscar, editar, cambiar de label y relacionar. **Grafo** muestra los vínculos activos.
+4. **Anotaciones** permite buscar, editar, cambiar de label y relacionar. **Grafo** muestra las ideas de un documento (ver abajo).
 5. **Exportar contexto (Markdown)**, en **Tus datos**, prepara ideas, evidencias y fuentes para compartirlas con una IA (no es una copia de seguridad). Cada expediente se puede exportar desde su vista.
 
 El estado (**Sin contrastar, Con respaldo, Cuestionada, En tensión**) describe la evidencia guardada; no dice si la idea es cierta.
+
+## Grafo de ideas
+
+Un grafo por documento (cada PDF o página web; cada captura OCR cuenta como un documento aparte). Sus nodos son solo ideas; las evidencias y preguntas se consultan en el expediente de cada una.
+
+- **Idea o contexto:** tras guardar una Idea / Contexto, elige **Crear como idea** o **Guardar como contexto**. Se puede cambiar después. El contexto sigue en Expedientes y Anotaciones, fuera del grafo.
+- **Destinos:** solo una idea confirmada puede recibir nuevas evidencias, preguntas o relaciones. Dos ideas se relacionan siempre con justificación. Los vínculos anteriores se conservan.
+- **Por confirmar:** lo que no tiene elección. Las anotaciones anteriores que ya tenían evidencias, o preguntas vinculadas cuando ya eran Idea / Contexto, cuentan como ideas.
+- **Restaurar una copia** sobre datos existentes no cambia la clasificación de lo que ya había ni añade vínculos hacia contextos o pendientes; lo omitido se lista. Para recuperarlo, confirma la idea y restaura de nuevo.
+- **Relaciones:** depende de, desarrolla, apoya (con dirección); contradice y complementa (sin ella). Solo entre ideas del mismo documento, con justificación obligatoria (500 caracteres). Retirar una la cierra con fecha; con relaciones activas, la idea no puede pasar a contexto ni cambiar de label.
+- **Conectar:** pulsa un nodo → **Conectar con otra idea** → tipo, idea y justificación → **Crear conexión**. Arrastrar un nodo solo lo mueve. Pulsa una línea para ver la relación o retirarla.
+- Las relaciones creadas antes conservan su nombre y se dibujan discontinuas.
 
 ## PDF
 
@@ -50,7 +62,7 @@ Abre un PDF como siempre (enlace o archivo local): se muestra en Connected Readi
 - Sin OCR ni miniaturas. Se selecciona dentro de una sola página.
 - Si instalas después otra extensión que abra PDF, Chrome le dará los documentos a ella.
 
-**Lector manual** (alternativa, y para Chrome anterior): **Opciones avanzadas** → **Abrir PDF manualmente (alternativa)** → **Abrir PDF…**. El acceso al archivo se guarda en el navegador y es de solo lectura; si Chrome vuelve a pedirlo, pulsa **Restaurar**. El selector no admite archivos de carpetas del sistema como `AppData`.
+**Lector manual** (alternativa, y para Chrome anterior): **Capturar** → **Opciones avanzadas** → **Abrir PDF manualmente (alternativa)** → **Abrir PDF…**. El acceso al archivo se guarda en el navegador y es de solo lectura; si Chrome vuelve a pedirlo, pulsa **Restaurar**. El selector no admite archivos de carpetas del sistema como `AppData`.
 
 PDF.js 6.5.438 va incluido en `extension/vendor/pdfjs/`, sin CDN. No trae decodificadores JBIG2/JPEG 2000 (imágenes de algunos escaneados) ni CMaps (texto CJK sin fuente incrustada).
 
@@ -62,7 +74,7 @@ extension/
   marks.js, anchor.js, pdf-access.js, mime.js, common.js
   src/api.js        operaciones y validación; todas las vistas pasan por aquí
   src/db/           database.js, migrations.js (versiones del esquema), repository.js (reglas de integridad)
-  src/services/     dossier.js, markdown.js, export.js, import.js, validate.js
+  src/services/     graph.js, dossier.js, markdown.js, export.js, import.js, validate.js
 backend/, db/      versión anterior con Express y PostgreSQL; no interviene (solo diagnóstico y comparación)
 ```
 
@@ -74,8 +86,8 @@ Las reglas se aplican en una transacción: el historial se escribe junto con cad
 
 ## Pruebas
 
-`cd backend && npm install && npm test` (solo para desarrollo). Las reglas del producto se ejecutan contra IndexedDB si se define `PLAYWRIGHT_PATH`, y contra PostgreSQL si está disponible; lo que falte se omite.
+`cd backend && npm install && npm test` (solo para desarrollo). Las reglas del producto se ejecutan contra IndexedDB si se define `PLAYWRIGHT_PATH`, y contra PostgreSQL si está disponible; lo que falte se omite. `ocr-intact.test.js` comprueba que el OCR no cambie respecto al commit `7183fff`.
 
 ## Límites del MVP
 
-No hay borrado de anotaciones ni relaciones, ni paginación; los expedientes se calculan leyendo toda la biblioteca. El grafo usa un círculo y se satura pasados unos 40 nodos. Fuera de alcance: IA, embeddings, recomendaciones y sincronización.
+No hay borrado de anotaciones ni relaciones, ni paginación; los expedientes se calculan leyendo toda la biblioteca. En el grafo, un grupo muy grande y denso puede tener líneas cruzadas. Fuera de alcance: IA, embeddings, recomendaciones y sincronización.

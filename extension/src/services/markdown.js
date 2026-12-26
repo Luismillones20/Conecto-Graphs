@@ -93,7 +93,7 @@ export function toMarkdown({ exported_at, annotations, versions, relations }, do
     && !(r.relation_type === 'RELATED_TO' && byId.get(r.source_annotation_id)?.category === 'OPEN_QUESTION'
       && byId.get(r.target_annotation_id)?.category === 'IDEA_CONTEXT'));
   if (other.length) {
-    out.push('', '# Otras relaciones', '', ...other.map((r) => `- ${short(r.source_annotation_id)} ${r.relation_type} → ${short(r.target_annotation_id)}`));
+    out.push('', '# Otras relaciones', '', ...other.map((r) => `- ${short(r.source_annotation_id)} ${r.relation_type} → ${short(r.target_annotation_id)}${r.justification ? `: «${inline(r.justification)}»` : ''}`));
   }
   return out.join('\n') + '\n';
 }

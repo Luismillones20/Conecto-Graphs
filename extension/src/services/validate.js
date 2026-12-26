@@ -1,6 +1,10 @@
 // Validación de entradas. La comparten la captura, los lectores y la importación de copias.
 export const CATEGORIES = ['IDEA_CONTEXT', 'SUPPORTS', 'CONTRADICTS', 'OPEN_QUESTION'];
 export const RELATION_TYPES = ['EXPANDS', 'CONTRADICTS', 'SUPPORTS', 'EXEMPLIFIES', 'DEPENDS_ON', 'RELATED_TO'];
+// Relaciones entre ideas: aparte de las evidencias. Las simétricas no tienen dirección.
+export const IDEA_RELATION_TYPES = ['DEPENDS_ON', 'DEVELOPS', 'SUPPORTS_IDEA', 'CONTRADICTS_IDEA', 'COMPLEMENTS'];
+export const SYMMETRIC_TYPES = ['CONTRADICTS_IDEA', 'COMPLEMENTS'];
+export const JUSTIFICATION_MAX = 500;
 
 export const httpError = (message, status = 400) => Object.assign(new Error(message), { status });
 

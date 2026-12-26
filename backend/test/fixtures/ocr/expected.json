@@ -1,0 +1,196 @@
+{
+  "recognized": {
+    "spa": "La memoria se reconstruye cada vez que\nrecordamos.\nPor eso cambia con el tiempo.",
+    "eng": "Memory is rebuilt every time we remember it.\nThat is why it changes over time.",
+    "mixto": "La hipótesis principal dice que aprender es\nrecordar.\nThe main evidence comes from three studies.",
+    "formula": "E = m c ^ { 2 }"
+  },
+  "screen": "La memoria se reconstruye cada vez que\nrecordamos.\nPor eso cambia con el tiempo.",
+  "cancel": "Captura cancelada.",
+  "stored": [
+    {
+      "text": "E = m c ^ { 2 }",
+      "category": "SUPPORTS",
+      "kind": "IMAGE_OCR",
+      "title": "Imagen: formula.png",
+      "metadata": {},
+      "annotationKeys": [
+        "anchor",
+        "category",
+        "created_at",
+        "domain",
+        "file_name",
+        "id",
+        "kind",
+        "note",
+        "page_count",
+        "resolved_at",
+        "selected_text",
+        "sha256",
+        "source_id",
+        "title",
+        "updated_at",
+        "url"
+      ],
+      "sourceKeys": [
+        "byte_size",
+        "created_at",
+        "domain",
+        "file_name",
+        "id",
+        "kind",
+        "metadata",
+        "page_count",
+        "sha256",
+        "title",
+        "url"
+      ]
+    },
+    {
+      "text": "La hipótesis principal dice que aprender es\nrecordar.\nThe main evidence comes from three studies.",
+      "category": "SUPPORTS",
+      "kind": "IMAGE_OCR",
+      "title": "Imagen: mixto.png",
+      "metadata": {},
+      "annotationKeys": [
+        "anchor",
+        "category",
+        "created_at",
+        "domain",
+        "file_name",
+        "id",
+        "kind",
+        "note",
+        "page_count",
+        "resolved_at",
+        "selected_text",
+        "sha256",
+        "source_id",
+        "title",
+        "updated_at",
+        "url"
+      ],
+      "sourceKeys": [
+        "byte_size",
+        "created_at",
+        "domain",
+        "file_name",
+        "id",
+        "kind",
+        "metadata",
+        "page_count",
+        "sha256",
+        "title",
+        "url"
+      ]
+    },
+    {
+      "text": "La memoria se reconstruye cada vez que\nrecordamos.\nPor eso cambia con el tiempo.",
+      "category": "IDEA_CONTEXT",
+      "kind": "IMAGE_OCR",
+      "title": "Imagen: spa.png",
+      "metadata": {},
+      "annotationKeys": [
+        "anchor",
+        "category",
+        "created_at",
+        "domain",
+        "file_name",
+        "id",
+        "kind",
+        "note",
+        "page_count",
+        "resolved_at",
+        "selected_text",
+        "sha256",
+        "source_id",
+        "title",
+        "updated_at",
+        "url"
+      ],
+      "sourceKeys": [
+        "byte_size",
+        "created_at",
+        "domain",
+        "file_name",
+        "id",
+        "kind",
+        "metadata",
+        "page_count",
+        "sha256",
+        "title",
+        "url"
+      ]
+    },
+    {
+      "text": "Memory is rebuilt every time we remember it.\nThat is why it changes over time.",
+      "category": "SUPPORTS",
+      "kind": "IMAGE_OCR",
+      "title": "Imagen: eng.png",
+      "metadata": {},
+      "annotationKeys": [
+        "anchor",
+        "category",
+        "created_at",
+        "domain",
+        "file_name",
+        "id",
+        "kind",
+        "note",
+        "page_count",
+        "resolved_at",
+        "selected_text",
+        "sha256",
+        "source_id",
+        "title",
+        "updated_at",
+        "url"
+      ],
+      "sourceKeys": [
+        "byte_size",
+        "created_at",
+        "domain",
+        "file_name",
+        "id",
+        "kind",
+        "metadata",
+        "page_count",
+        "sha256",
+        "title",
+        "url"
+      ]
+    }
+  ],
+  "shown": [
+    [
+      "Idea / Contexto",
+      "La memoria se reconstruye cada vez que\nrecordamos.\nPor eso cambia con el tiempo.",
+      "Sin nota.",
+      "Imagen: spa.png (texto extraído localmente; imagen no guardada)"
+    ],
+    [
+      "Respalda",
+      "E = m c ^ { 2 }",
+      "Sin nota.",
+      "Imagen: formula.png (texto extraído localmente; imagen no guardada)"
+    ],
+    [
+      "Respalda",
+      "La hipótesis principal dice que aprender es\nrecordar.\nThe main evidence comes from three studies.",
+      "Sin nota.",
+      "Imagen: mixto.png (texto extraído localmente; imagen no guardada)"
+    ],
+    [
+      "Respalda",
+      "Memory is rebuilt every time we remember it.\nThat is why it changes over time.",
+      "Sin nota.",
+      "Imagen: eng.png (texto extraído localmente; imagen no guardada)"
+    ]
+  ],
+  "markdown": [
+    "- Fuente: Imagen: eng.png (captura, OCR local; imagen no guardada)",
+    "- Fuente: Imagen: formula.png (captura, OCR local; imagen no guardada)",
+    "- Fuente: Imagen: mixto.png (captura, OCR local; imagen no guardada)",
+    "- Fuente: Imagen: spa.png (captura, OCR local; imagen no guardada)"
+  ]
+}

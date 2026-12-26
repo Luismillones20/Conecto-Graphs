@@ -1,10 +1,15 @@
 // Reglas del producto. Se ejecutan contra PostgreSQL (api.test.js) y contra IndexedDB (local.test.js).
 import assert from 'node:assert/strict';
 
-export async function scenarios(t, call, { pool } = {}) {
+export async function scenarios(t, call, { pool, confirm } = {}) {
   const NONE = '00000000-0000-0000-0000-000000000000';
-  const save = (category, selectedText, extra = {}) => call('/annotations', 'POST',
-    { url: `https://example.org/${category}#:~:text=x`, title: category, selectedText, category, ...extra });
+  // Donde existe la clasificación, una idea se confirma antes de recibir evidencias.
+  const save = async (category, selectedText, extra = {}) => {
+    const res = await call('/annotations', 'POST',
+      { url: `https://example.org/${category}#:~:text=x`, title: category, selectedText, category, ...extra });
+    if (confirm && category === 'IDEA_CONTEXT' && res.status === 201) await confirm(res.body.id);
+    return res;
+  };
   const counts = async (id) => (await call(`/ideas/${id}`)).body;
 
   let idea;
@@ -64,7 +69,7 @@ export async function scenarios(t, call, { pool } = {}) {
     const free = (await save('OPEN_QUESTION', 'suelta')).body;
     assert.equal((await call(`/annotations/${free.id}`, 'PATCH', { category: 'SUPPORTS' })).status, 409);
     assert.equal((await call(`/annotations/${free.id}`)).body.category, 'OPEN_QUESTION');
-    assert.equal((await relate(idea.id, other.id, 'EXPANDS')).status, 201);
+    assert.equal((await relate(free.id, other.id, 'EXPANDS')).status, 201);
   });
 
   await t.test('cambiar de label traslada el vínculo y conserva la historia', async () => {
