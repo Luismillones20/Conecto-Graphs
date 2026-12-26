@@ -7,10 +7,16 @@ const quote = (s) => String(s).split(/\r?\n/).map((line) => `> ${line.replace(/[
 const day = (d) => new Date(d).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 const short = (id) => id.slice(0, 8);
 const link = (url) => `<${url.replace(/[<>\s]/g, encodeURIComponent)}>`;
-const origin = (a) => (a.kind === 'PDF_DOCUMENT' ? `${a.file_name}, pág. ${a.anchor.page}` : a.title || a.domain);
-const source = (a) => (a.kind === 'PDF_DOCUMENT'
-  ? `${inline(origin(a))} (PDF, SHA-256 ${a.sha256})`
-  : `${inline(origin(a))} ${link(a.url)}`);
+const origin = (a) => {
+  if (a.kind === 'PDF_DOCUMENT') return `${a.file_name}, pág. ${a.anchor.page}`;
+  if (a.kind === 'IMAGE_OCR') return a.title || 'Captura OCR';
+  return a.title || a.domain;
+};
+const source = (a) => {
+  if (a.kind === 'PDF_DOCUMENT') return `${inline(origin(a))} (PDF, SHA-256 ${a.sha256})`;
+  if (a.kind === 'IMAGE_OCR') return `${inline(origin(a))} (captura, OCR local; imagen no guardada)`;
+  return `${inline(origin(a))} ${link(a.url)}`;
+};
 
 const fragment = (a) => [
   '', quote(a.selected_text), '',

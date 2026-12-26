@@ -163,6 +163,14 @@ export const createAnnotation = (fields) => write(async (t) => {
   return insertAnnotation(t, source.id, fields, null, at);
 });
 
+// Texto extraído localmente de una imagen (OCR). Solo se guarda el texto, no la imagen.
+export const createCaptureAnnotation = (fields) => write(async (t) => {
+  const at = now();
+  const source = { id: crypto.randomUUID(), kind: 'IMAGE_OCR', title: fields.title || 'Captura OCR', metadata: {}, created_at: at };
+  await t.add('sources', source);
+  return insertAnnotation(t, source.id, fields, null, at);
+});
+
 // Una idea con expediente, actual o pasado, sigue siendo idea: si no, su historia dejaría de verse.
 async function requireNoDossier(t, id) {
   let active = null;

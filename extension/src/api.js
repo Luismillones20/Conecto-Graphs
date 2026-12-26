@@ -33,7 +33,8 @@ function createDocument(body) {
 
 async function createAnnotation(body) {
   const source = body.sourceId ? await document(body.sourceId) : null;
-  const url = source ? null : v.webUrl(body.url);
+  const capture = !source && body.kind === 'IMAGE_OCR';
+  const url = source || capture ? null : v.webUrl(body.url);
   const category = v.oneOf(body.category, v.CATEGORIES, 'category');
   const ideaId = body.ideaId ? v.uuid(body.ideaId) : null;
   if (!ideaId && (category === 'SUPPORTS' || category === 'CONTRADICTS')) throw v.httpError('Selecciona la idea a la que se refiere');
@@ -44,9 +45,9 @@ async function createAnnotation(body) {
     category,
     ideaId,
   };
-  return source
-    ? repo.createPdfAnnotation({ ...fields, sourceId: source.id, anchor: v.anchor(body.anchor, source.page_count) })
-    : repo.createAnnotation({ ...fields, url: url.href, domain: url.hostname, title: v.text(body.title, 'title', 1000) });
+  if (source) return repo.createPdfAnnotation({ ...fields, sourceId: source.id, anchor: v.anchor(body.anchor, source.page_count) });
+  if (capture) return repo.createCaptureAnnotation({ ...fields, title: v.text(body.title, 'title', 1000) || 'Captura OCR' });
+  return repo.createAnnotation({ ...fields, url: url.href, domain: url.hostname, title: v.text(body.title, 'title', 1000) });
 }
 
 async function updateAnnotation(id, { note, category, ideaId, resolved }) {

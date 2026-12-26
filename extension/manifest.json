@@ -7,5 +7,6 @@
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "Abrir Connected Reading" },
   "side_panel": { "default_path": "sidepanel.html" },
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; worker-src 'self'" },
   "mime_types_handler": { "application/pdf": { "handler_url": "reader.html" } }
 }

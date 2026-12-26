@@ -28,6 +28,17 @@ textarea { resize: vertical; }
 .btn.primary, .btn.tab[aria-pressed="true"] { background: var(--primary); color: #08111f; border-color: transparent; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .quote { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--primary); background: var(--field); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.draftText { width: 100%; min-height: 120px; max-height: 280px; }
+.formulaRender { padding: 12px 8px; background: var(--field); border: 1px solid var(--border); border-radius: 8px; color: var(--text); text-align: center; overflow-x: auto; font-size: 1.15em; }
+.formulaRender .katex-display { margin: 0; }
+.formulaRender .katex-error { color: var(--red); }
+.fragment .formulaRender { margin: 6px 0; }
+.ocrBox { margin-top: 10px; border: 1px dashed var(--border); border-radius: 8px; padding: 8px; }
+.ocrBox summary { font-weight: 600; color: var(--muted); }
+.ocrPreview { display: block; width: 100%; max-height: 180px; object-fit: contain; margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; background: #000; }
+.ocrStatus { margin-top: 8px; min-height: 1.2em; white-space: pre-wrap; }
+.ocrStatus.busy { color: var(--primary); }
+.ocrStatus.error { color: var(--red); }
 .list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .item { text-align: left; white-space: normal; overflow-wrap: anywhere; font: inherit; color: var(--text); background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 10px; cursor: pointer; }
 .badge { display: inline-block; font-size: 10px; font-weight: 700; margin-right: 6px; color: var(--tone, var(--primary)); }
@@ -52,7 +63,19 @@ svg { width: 100%; height: auto; display: block; }
 svg text { fill: var(--text); font-size: 10px; }
 svg line { stroke: var(--muted); }
 svg circle { fill: var(--tone); }
-svg g { cursor: pointer; }
+svg g { cursor: grab; touch-action: none; }
+svg g.dragging { cursor: grabbing; }
+.graphShell { display: flex; flex-direction: column; gap: 8px; }
+.graphToolbar { align-items: center; margin-top: 0; }
+.graphToolbar .btn { flex: 0 0 auto; }
+.graphArea { min-height: 120px; }
+.graphSvg { width: 100%; height: auto; display: block; min-height: 280px; }
+.graphLegend { margin-top: 8px; }
+#graphShell:fullscreen, #graphShell.fullscreen { border-radius: 0; padding: 12px; overflow: auto; background: var(--bg-elev); }
+#graphShell:fullscreen { width: 100%; height: 100%; }
+#graphShell.fullscreen { position: fixed; inset: 8px; z-index: 100; }
+#graphShell:fullscreen .graphArea, #graphShell.fullscreen .graphArea { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#graphShell:fullscreen .graphSvg, #graphShell.fullscreen .graphSvg { flex: 1; min-height: 0; height: calc(100vh - 140px); }
 #importResult { white-space: pre-wrap; margin-top: 8px; }
 #pdfReaderField { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
 #pdfReaderField input { width: auto; margin: 0; }

@@ -24,8 +24,40 @@
 
     <section class="card" id="captureView" hidden>
       <p id="captureHint" class="muted">Selecciona texto en una página, haz clic derecho y elige «Guardar en Connected Reading».</p>
+
+      <details class="ocrBox" id="ocrBox">
+        <summary>Capturar texto de una imagen (OCR local)</summary>
+        <p class="muted small">Extrae texto o una fórmula desde una captura o imagen. Se procesa en tu equipo; no se guarda la imagen, solo el texto que confirmes.</p>
+        <label class="label" for="ocrMode">Tipo de captura</label>
+        <select id="ocrMode">
+          <option value="text" selected>Texto (español / inglés)</option>
+          <option value="formula">Fórmula matemática (LaTeX)</option>
+        </select>
+        <div id="ocrLangRow">
+          <label class="label" for="ocrLang">Idioma del texto</label>
+          <select id="ocrLang">
+            <option value="spa">Español</option>
+            <option value="eng">Inglés</option>
+            <option value="spa+eng" selected>Español + Inglés</option>
+          </select>
+        </div>
+        <p id="ocrModeHint" class="muted small" hidden>Una sola fórmula por imagen; recorta si hay texto alrededor. El LaTeX se vuelca al borrador para revisarlo antes de guardar.</p>
+        <div class="row">
+          <button id="ocrCapture" type="button" class="btn">Capturar pantalla</button>
+          <button id="ocrPick" type="button" class="btn">Elegir imagen</button>
+        </div>
+        <input id="ocrFile" type="file" accept="image/*" hidden />
+        <div id="ocrStatus" class="muted small" role="status" aria-live="polite"></div>
+        <img id="ocrPreview" class="ocrPreview" alt="Vista previa de la imagen a procesar" hidden />
+      </details>
+
       <form id="captureForm" hidden>
-        <blockquote id="draftText" class="quote"></blockquote>
+        <div id="formulaPreview" hidden>
+          <p class="label">Fórmula renderizada (LaTeX)</p>
+          <div id="formulaRender" class="formulaRender"></div>
+        </div>
+        <p class="label" id="draftLabel">Texto capturado (puedes corregirlo antes de guardar)</p>
+        <textarea id="draftText" class="quote draftText" rows="6" maxlength="20000"></textarea>
         <p id="draftSource" class="muted small"></p>
         <fieldset id="labels"><legend class="label">¿Qué es este fragmento?</legend></fieldset>
         <div id="ideaField" hidden>
@@ -57,7 +89,13 @@
     </section>
 
     <section id="graphView" hidden>
-      <div id="graph" class="card"></div>
+      <div id="graphShell" class="card graphShell">
+        <div class="row graphToolbar">
+          <button id="graphFullscreen" class="btn" type="button">Pantalla completa</button>
+          <span class="muted small">Arrastra los nodos para moverlos.</span>
+        </div>
+        <div id="graph" class="graphArea"></div>
+      </div>
     </section>
 
     <section id="detail" class="card" hidden></section>
@@ -88,6 +126,7 @@
   </main>
   <script src="common.js"></script>
   <script src="mime.js"></script>
+  <script src="ocr.js"></script>
   <script src="sidepanel.js"></script>
 </body>
 </html>

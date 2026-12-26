@@ -11,8 +11,12 @@ function h(tag, props = {}, ...children) {
 }
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-// Procedencia legible de una anotación web o PDF.
-const origin = (a) => (a.kind === 'PDF_DOCUMENT' ? `${a.file_name} · pág. ${a.anchor.page}` : a.domain);
+// Procedencia legible de una anotación web, PDF o captura OCR.
+const origin = (a) => {
+  if (a.kind === 'PDF_DOCUMENT') return `${a.file_name} · pág. ${a.anchor.page}`;
+  if (a.kind === 'IMAGE_OCR') return a.title || 'Captura OCR';
+  return a.domain || a.title || 'Fuente web';
+};
 
 // Los datos viven en la extensión (IndexedDB): no hay servidor.
 async function api(path, { method = 'GET', body, raw = false } = {}) {

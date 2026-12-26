@@ -15,11 +15,14 @@ function date(value, name) {
 const optionalDate = (value, name) => (value === null || value === undefined ? null : date(value, name));
 
 function source(s) {
-  const kind = v.oneOf(s.kind ?? 'WEB_PAGE', ['WEB_PAGE', 'PDF_DOCUMENT'], 'kind');
+  const kind = v.oneOf(s.kind ?? 'WEB_PAGE', ['WEB_PAGE', 'PDF_DOCUMENT', 'IMAGE_OCR'], 'kind');
   const base = { id: v.uuid(s.id), kind, title: v.text(s.title, 'title', 1000), created_at: date(s.created_at, 'created_at') };
   if (kind === 'WEB_PAGE') {
     const url = v.webUrl(s.url);
     return { ...base, url: url.href, domain: url.hostname, metadata: {} };
+  }
+  if (kind === 'IMAGE_OCR') {
+    return { ...base, metadata: {} };
   }
   return {
     ...base,
