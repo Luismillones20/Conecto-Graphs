@@ -22,7 +22,7 @@ function source(s) {
     return { ...base, url: url.href, domain: url.hostname, metadata: {} };
   }
   if (kind === 'IMAGE_OCR') {
-    return { ...base, metadata: {} };
+    return { ...base, metadata: v.captureMetadata(s.metadata) };
   }
   return {
     ...base,

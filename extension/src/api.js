@@ -46,7 +46,7 @@ async function createAnnotation(body) {
     ideaId,
   };
   if (source) return repo.createPdfAnnotation({ ...fields, sourceId: source.id, anchor: v.anchor(body.anchor, source.page_count) });
-  if (capture) return repo.createCaptureAnnotation({ ...fields, title: v.text(body.title, 'title', 1000) || 'Captura OCR' });
+  if (capture) return repo.createCaptureAnnotation({ ...fields, title: v.text(body.title, 'title', 1000) || 'Captura OCR', metadata: v.captureMetadata(body.metadata) });
   return repo.createAnnotation({ ...fields, url: url.href, domain: url.hostname, title: v.text(body.title, 'title', 1000) });
 }
 

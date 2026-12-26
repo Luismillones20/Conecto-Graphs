@@ -14,8 +14,8 @@ const byDate = (a, b) => a.created_at.localeCompare(b.created_at);
 const publicRelation = ({ active_key, destination_key, ...relation }) => relation;
 
 export function joined(annotation, source) {
-  const { kind, url = null, title, domain = null, file_name = null, sha256 = null, page_count = null } = source;
-  return { ...annotation, kind, url, title, domain, file_name, sha256, page_count };
+  const { kind, url = null, title, domain = null, file_name = null, sha256 = null, page_count = null, metadata = {} } = source;
+  return { ...annotation, kind, url, title, domain, file_name, sha256, page_count, metadata };
 }
 
 // La forma guardada de una fuente omite lo que no tiene, para que no entre en los índices únicos.
@@ -166,7 +166,7 @@ export const createAnnotation = (fields) => write(async (t) => {
 // Texto extraído localmente de una imagen (OCR). Solo se guarda el texto, no la imagen.
 export const createCaptureAnnotation = (fields) => write(async (t) => {
   const at = now();
-  const source = { id: crypto.randomUUID(), kind: 'IMAGE_OCR', title: fields.title || 'Captura OCR', metadata: {}, created_at: at };
+  const source = { id: crypto.randomUUID(), kind: 'IMAGE_OCR', title: fields.title || 'Captura OCR', metadata: fields.metadata || {}, created_at: at };
   await t.add('sources', source);
   return insertAnnotation(t, source.id, fields, null, at);
 });

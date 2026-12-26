@@ -61,3 +61,9 @@ export function anchor(value, pageCount) {
 
 export const documentMetadata = (value) => Object.fromEntries(['title', 'author', 'subject']
   .map((k) => [k, text(value?.[k], `metadata.${k}`, 1000)]).filter(([, v]) => v));
+
+export function captureMetadata(value) {
+  if (!value || typeof value !== 'object') return {};
+  if (value.formula === true) return { formula: true };
+  return {};
+}

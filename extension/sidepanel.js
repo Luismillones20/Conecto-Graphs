@@ -137,7 +137,10 @@ async function saveDraft() {
   if (!saving.selectedText) throw new Error('No hay texto para guardar. Extrae texto de una captura o selecciona texto en una página.');
   if (!category) throw new Error('Elige un label.');
   if (needsIdea(category) && !ideaId) throw new Error('Selecciona la idea a la que se refiere.');
-  const saved = await api('/annotations', { method: 'POST', body: { ...saving, category, ideaId, note: $('note').value } });
+  const body = { ...saving, category, ideaId, note: $('note').value };
+  if (body.kind === 'IMAGE_OCR' && body.formula) body.metadata = { formula: true };
+  delete body.formula;
+  const saved = await api('/annotations', { method: 'POST', body });
   // Si mientras tanto llegó otra selección, no se descarta.
   const { draft: current } = await chrome.storage.session.get('draft');
   if (current && JSON.stringify(current) !== JSON.stringify(draft)) return say('Fragmento guardado.', 'success');
@@ -713,6 +716,7 @@ $('filter').append(...options(LABELS));
 $('ideaSelect').onchange = syncCapture;
 $('peekIdea').onclick = action(peekIdea);
 $('captureForm').onsubmit = action(saveDraft);
+$('draftText').addEventListener('input', () => { if (draft?.formula) { loadKatex().then(syncFormulaPreview).catch(() => {}); syncFormulaPreview(); } });
 $('discard').onclick = action(async () => { await chrome.storage.session.remove('draft'); resetCapture(); showDraft(null); });
 $('ocrMode').onchange = syncOcrMode;
 syncOcrMode();
