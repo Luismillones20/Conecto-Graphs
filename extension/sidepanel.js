@@ -41,9 +41,9 @@ function syncCapture() {
 
 async function loadIdeaOptions() {
   const chosen = $('ideaSelect').value;
-  const { ideas } = await api('/ideas');
+  const { ideas } = await api('/ideas?confirmed=true');
   $('ideaSelect').replaceChildren(
-    h('option', { value: '', textContent: ideas.length ? 'Elige una idea…' : 'Primero guarda una Idea / Contexto' }),
+    h('option', { value: '', textContent: ideas.length ? 'Elige una idea…' : 'Primero confirma una idea' }),
     ...ideas.map((d) => ideaOption(d.idea)));
   $('ideaSelect').value = ideas.some((d) => d.idea.id === chosen) ? chosen : '';
   syncCapture();
@@ -409,6 +409,7 @@ function openDossier(id) {
 
 async function renderDossier(id) {
   const d = await api(`/ideas/${id}`);
+  const state = ideaStateOf(await api(`/idea-graph?source=${d.idea.source_id}`), id);
   if (openIdea !== id) return;
   const byId = new Map(d.annotations.map((a) => [a.id, a]));
   const resolve = (q) => {
@@ -436,6 +437,7 @@ async function renderDossier(id) {
       badge(d.status), evidenceCount(d.counts),
       h('div', { className: 'muted small', textContent: `Primera captura ${when(d.firstCapturedAt)}\nÚltima actualización ${when(d.lastUpdatedAt)}` }),
       h('div', { className: 'muted small', textContent: 'El estado describe la evidencia guardada, no si la idea es cierta.' })),
+    ideaChoice(d.idea, state, () => renderDossier(id)),
     h('h2', { textContent: 'Idea original' }), fragment(d.idea, openButton(d.idea)),
     section('Respaldos', d.supports, 'Sin respaldos todavía.', unlink),
     section('Contradicciones', d.contradicts, 'Sin contradicciones todavía.', unlink),
@@ -455,12 +457,39 @@ async function renderDossier(id) {
   );
 }
 
+// ---------- Idea o contexto ----------
+const IDEA_STATE = {
+  idea: 'Idea: es un nodo del grafo.',
+  context: 'Contexto: no aparece en el grafo.',
+  pending: 'Por confirmar: ¿es una idea o solo contexto?',
+};
+const ideaStateOf = (graph, id) => (graph.ideas.some((x) => x.id === id) ? 'idea' : graph.pending.some((x) => x.id === id) ? 'pending' : 'context');
+
+function ideaButtons(a, state, done) {
+  const button = (isIdea, textContent) => {
+    const el = h('button', { type: 'button', className: `btn ${isIdea ? 'makeIdea' : 'makeContext'}`, textContent });
+    el.onclick = action(async () => {
+      await api(`/annotations/${a.id}/idea`, { method: 'PATCH', body: { isIdea } });
+      await done();
+      say(isIdea ? 'Marcada como idea.' : 'Guardada como contexto.', 'success');
+    }, el);
+    return el;
+  };
+  return h('div', { className: 'row' },
+    ...(state !== 'idea' ? [button(true, 'Crear como idea')] : []),
+    ...(state !== 'context' ? [button(false, 'Guardar como contexto')] : []));
+}
+
+const ideaChoice = (a, state, done) => h('div', { className: 'card ideaChoice' },
+  h('div', { className: 'small', textContent: IDEA_STATE[state] }), ideaButtons(a, state, done));
+
 // ---------- Detalle ----------
 async function openDetail(id) {
   const [a, { versions }, { nodes, edges }] = await Promise.all([
     api(`/annotations/${id}`), api(`/annotations/${id}/versions`), api('/graph'),
   ]);
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const destinations = new Set((await api('/ideas?confirmed=true')).ideas.map((d) => d.idea.id));
   const reload = async (message) => {
     await openDetail(id);
     await loadView();
@@ -477,7 +506,8 @@ async function openDetail(id) {
   const idea = h('select', { id: 'editIdea', ariaLabel: 'Idea de destino' },
     ...(linked.length > 1 ? [h('option', { value: KEEP, textContent: `Vinculada a ${linked.length} ideas` })] : []),
     h('option', { value: '', textContent: 'Sin idea vinculada' }),
-    ...nodes.filter((n) => n.category === 'IDEA_CONTEXT' && n.id !== id).map(ideaOption));
+    // El destino ya vinculado sigue visible aunque hoy no sea idea: si no, guardar lo retiraría.
+    ...nodes.filter((n) => n.id !== id && (destinations.has(n.id) || linked.some((e) => e.target_annotation_id === n.id))).map(ideaOption));
   idea.value = currentIdea;
   const why = h('p', { className: 'muted small', id: 'labelLock', hidden: true });
   if (a.category === 'IDEA_CONTEXT') {
@@ -516,32 +546,46 @@ async function openDetail(id) {
     await reload('Cambios guardados.');
   }, save);
 
+  const graph = a.category === 'IDEA_CONTEXT' ? await api(`/idea-graph?source=${a.source_id}`) : null;
+  const state = graph && ideaStateOf(graph, id);
+
   const links = edges
     .filter((e) => e.source_annotation_id === id || e.target_annotation_id === id)
     .map((e) => {
       const outgoing = e.source_annotation_id === id;
       const other = byId.get(outgoing ? e.target_annotation_id : e.source_annotation_id);
-      const text = outgoing ? `Esta ${RELATIONS[e.relation_type]}: ` : `Otra ${RELATIONS[e.relation_type]} esta: `;
-      return h('button', { className: 'item', onclick: action(() => openDetail(other.id)) }, text, clip(other.selected_text, 100));
+      const idea = IDEA_RELATIONS[e.relation_type];
+      const text = idea && (e.justification || e.relation_type !== 'DEPENDS_ON') ? `${idea[outgoing ? 1 : 2]}: `
+        : outgoing ? `Esta ${RELATIONS[e.relation_type]}: ` : `Otra ${RELATIONS[e.relation_type]} esta: `;
+      const open = h('button', { className: 'item', onclick: action(() => openDetail(other.id)) }, text, clip(other.selected_text, 100),
+        ...(e.justification ? [h('div', { className: 'muted small', textContent: e.justification })] : []));
+      // Las evidencias y preguntas se retiran desde su propio control, no como relación entre ideas.
+      const between = a.category === 'IDEA_CONTEXT' && other.category === 'IDEA_CONTEXT' && !['SUPPORTS', 'CONTRADICTS'].includes(e.relation_type);
+      return between ? h('div', { className: 'relation' }, open, retireControl(e, () => reload('Relación retirada.'))) : open;
     });
 
   const type = h('select', { id: 'relationType', ariaLabel: 'Tipo de relación' },
     ...options(Object.fromEntries(FREE_RELATIONS.map((t) => [t, RELATIONS[t]]))));
-  const target = h('select', { id: 'relationTarget', ariaLabel: 'Anotación relacionada' },
-    ...nodes.filter((n) => n.id !== id).map(ideaOption));
-  const add = h('button', { id: 'addRelation', className: 'btn', textContent: 'Relacionar', disabled: nodes.length < 2 });
+  // Entre fragmentos: nunca hacia contextos o pendientes, ni de una Idea / Contexto a otra.
+  const others = nodes.filter((n) => n.id !== id
+    && (n.category !== 'IDEA_CONTEXT' || (a.category !== 'IDEA_CONTEXT' && destinations.has(n.id))));
+  const target = h('select', { id: 'relationTarget', ariaLabel: 'Anotación relacionada' }, ...others.map(ideaOption));
+  const add = h('button', { id: 'addRelation', className: 'btn', textContent: 'Relacionar', disabled: !others.length });
   add.onclick = action(async () => {
     await api('/relations', { method: 'POST', body: { sourceId: id, targetId: target.value, type: type.value } });
     await reload('Relación creada.');
   }, add);
+  // Una idea se relaciona con otras ideas de su documento; el resto conserva las relaciones de siempre.
+  const relationForm = state === 'idea' ? [connectControl(a, graph.ideas, () => reload('Conexión creada.'))]
+    : [h('div', { className: 'row' }, type, target), h('div', { className: 'row' }, add)];
 
   $('detail').replaceChildren(
     h('button', { className: 'btn', textContent: 'Cerrar', onclick: () => { $('detail').hidden = true; } }),
     fragment(a),
     ...linked.map((e) => h('button', { className: 'btn toDossier', textContent: `Abrir expediente: ${clip(byId.get(e.target_annotation_id).selected_text, 40)}`, onclick: action(() => openDossier(e.target_annotation_id)) })),
     h('div', { className: 'row' }, label), why, h('div', { className: 'row' }, idea), note, h('div', { className: 'row' }, save),
-    h('h2', { textContent: 'Relaciones' }), ...links,
-    h('div', { className: 'row' }, type, target), h('div', { className: 'row' }, add),
+    ...(graph ? [ideaChoice(a, state, () => reload(''))] : []),
+    h('h2', { textContent: 'Relaciones' }), ...links, ...relationForm,
     h('h2', { textContent: 'Evolución' }),
     versions.length
       ? h('ol', { className: 'history' }, ...versions.map((v) => h('li', {
@@ -551,6 +595,69 @@ async function openDetail(id) {
   );
   $('detail').hidden = false;
   $('detail').scrollIntoView({ block: 'nearest' });
+}
+
+// ---------- Relaciones entre ideas ----------
+// [nombre, desde esta idea, hacia esta idea, sin dirección]
+const IDEA_RELATIONS = {
+  DEPENDS_ON: ['depende de', 'Esta idea depende de', 'Depende de esta'],
+  DEVELOPS: ['desarrolla', 'Esta idea desarrolla', 'Desarrolla esta'],
+  SUPPORTS_IDEA: ['apoya', 'Esta idea apoya a', 'Apoya a esta'],
+  CONTRADICTS_IDEA: ['contradice', 'Se contradice con', 'Se contradice con', true],
+  COMPLEMENTS: ['complementa', 'Se complementa con', 'Se complementa con', true],
+};
+
+// Conectar es siempre una acción explícita: abrir, elegir, justificar y crear. Arrastrar solo mueve.
+function connectControl(a, ideas, done) {
+  const others = ideas.filter((n) => n.id !== a.id);
+  const box = h('div', { className: 'connect' });
+  const open = h('button', { type: 'button', className: 'btn primary connectIdea', textContent: 'Conectar con otra idea', disabled: !others.length });
+  open.onclick = () => {
+    open.hidden = true;
+    box.append(ideaRelationForm(a, others, done, () => { box.lastChild.remove(); open.hidden = false; }));
+    box.lastChild.scrollIntoView({ block: 'nearest' });
+  };
+  box.append(open, ...(others.length ? [] : [h('p', { className: 'muted small',
+    textContent: 'No hay otra idea confirmada en este documento. Solo se conectan ideas del mismo documento (cada captura OCR es uno aparte).' })]));
+  return box;
+}
+
+function ideaRelationForm(a, others, done, cancel) {
+  const names = Object.entries(IDEA_RELATIONS).map(([key, [name]]) => [key, name[0].toUpperCase() + name.slice(1)]);
+  const type = h('select', { className: 'relationType' }, ...options(Object.fromEntries(names)));
+  const target = h('select', { className: 'relationTarget' }, ...others.map(ideaOption));
+  const why = h('textarea', { className: 'relationWhy', rows: 2, maxLength: 500, placeholder: '¿Por qué se relacionan? (obligatorio)' });
+  const error = h('p', { className: 'small relationError', role: 'alert' }); // el aviso general no se ve en pantalla completa
+  const create = h('button', { type: 'button', className: 'btn primary createRelation', textContent: 'Crear conexión' });
+  const field = (text, control) => h('label', { className: 'label' }, text, control);
+  create.onclick = action(async () => {
+    error.textContent = '';
+    if (!why.value.trim()) { error.textContent = 'Escribe una justificación.'; return why.focus(); }
+    let created;
+    try {
+      created = await api('/idea-relations', { method: 'POST', body: { sourceId: a.id, targetId: target.value, type: type.value, justification: why.value } });
+    } catch (e) { error.textContent = e.message; throw e; }
+    await done(created);
+  }, create);
+  return h('div', { className: 'relationForm' },
+    h('div', { className: 'small relationFrom', textContent: `Desde: «${clip(a.selected_text, 80)}»` }),
+    field('Tipo de relación', type), field('Hacia', target), field('Justificación', why),
+    h('div', { className: 'formActions' }, error,
+      h('div', { className: 'row' }, create, h('button', { type: 'button', className: 'btn cancelRelation', textContent: 'Cancelar', onclick: cancel }))));
+}
+
+function retireControl(relation, done) {
+  const button = h('button', { type: 'button', className: 'btn retireRelation', textContent: 'Retirar relación' });
+  button.onclick = action(async () => {
+    if (!button.dataset.confirm) {
+      button.dataset.confirm = '1';
+      button.textContent = 'Confirmar retirada (se conserva en el historial)';
+      return;
+    }
+    await api(`/idea-relations/${relation.id}`, { method: 'DELETE', body: {} });
+    await done();
+  }, button);
+  return button;
 }
 
 // ---------- Grafo ----------
@@ -576,54 +683,133 @@ function syncGraphFullscreen() {
   btn.textContent = active ? 'Salir de pantalla completa' : 'Pantalla completa';
 }
 
-// shortcut: disposición circular; con más de ~40 nodos se solapa y hará falta un layout de fuerzas.
+let graphSource = null; // documento elegido por el usuario; sin elección, el de la anotación más reciente
+let graphView = null; // { fit, zoom } del grafo pintado
+let graphSelected = null; // { node } o { edge }: lo que describe el panel del grafo
+
 async function loadGraph() {
-  const { nodes, edges } = await api('/graph');
-  if (!nodes.length) return $('graph').replaceChildren(h('p', { className: 'muted', textContent: 'Aún no hay fragmentos.' }));
-  const width = 400;
-  const height = 360;
-  const margin = 28;
-  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
-  const pos = new Map(nodes.map((n, i) => {
-    const angle = (2 * Math.PI * i) / nodes.length - Math.PI / 2;
-    return [n.id, { x: 200 + 130 * Math.cos(angle), y: 180 + 130 * Math.sin(angle) }];
-  }));
-  const arrow = svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 17, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' },
+  const { layout } = await import('./src/services/graph.js');
+  const [graph, { ideas: dossiers }] = await Promise.all([api(`/idea-graph?source=${graphSource || ''}`), api('/ideas')]);
+  const { ideas, edges, pending } = graph;
+  $('graphSource').replaceChildren(...graph.spaces.map((s) => h('option', {
+    value: s.id, textContent: `${clip(s.title, 50)} · ${s.ideas} ideas${s.pending ? `, ${s.pending} por confirmar` : ''}`,
+  })));
+  $('graphSource').value = graph.source || '';
+  $('graphSource').hidden = !graph.spaces.length;
+  $('graphPending').replaceChildren(...(pending.length ? [
+    h('h2', { textContent: `Por confirmar (${pending.length})` }),
+    ...pending.map((a) => h('div', { className: 'fragment' },
+      h('button', { type: 'button', className: 'link', textContent: clip(a.selected_text, 160), onclick: action(() => openDetail(a.id)) }),
+      ideaButtons(a, 'pending', loadGraph))),
+  ] : []));
+  graphView = null;
+  $('graphSelection').hidden = true;
+  if (!ideas.length) {
+    return $('graph').replaceChildren(h('p', { className: 'muted', textContent: pending.length
+      ? 'Todavía no hay ideas confirmadas en este documento.'
+      : 'Aún no hay ideas. Guarda un fragmento como Idea / Contexto y elige «Crear como idea».' }));
+  }
+
+  const { positions: pos, groups, width, height } = layout(ideas.map((n) => n.id), edges);
+  const counts = new Map(dossiers.map((d) => [d.idea.id, d]));
+  const arrow = svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 19, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto' },
     svg('path', { d: 'M0 0L10 5L0 10z', fill: '#9aa3b2' }));
+  const frames = groups.map((g) => svg('rect', { class: 'graphGroup', x: g.x + 8, y: g.y + 8, width: g.size - 16, height: g.size - 16, rx: 12 }));
 
   const links = [];
+  const seen = new Map(); // varias relaciones entre el mismo par se separan para verse y poder elegirlas
+  const pairOf = (e) => [e.source_annotation_id, e.target_annotation_id].sort();
+  const total = new Map();
+  for (const e of edges) total.set(pairOf(e).join(), (total.get(pairOf(e).join()) || 0) + 1);
   const lines = edges.flatMap((e) => {
-    const a = pos.get(e.source_annotation_id);
-    const b = pos.get(e.target_annotation_id);
-    if (!a || !b) return [];
-    const line = svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'marker-end': 'url(#arrow)' });
-    // Etiqueta a un tercio del origen para que dos sentidos no se pisen.
-    const label = svg('text', { x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3, 'text-anchor': 'middle' }, RELATIONS[e.relation_type]);
+    const idea = IDEA_RELATIONS[e.relation_type];
+    const legacy = !e.justification && (!idea || e.relation_type === 'DEPENDS_ON');
+    const [first, second] = pairOf(e);
+    const pair = `${first},${second}`;
+    const nth = seen.get(pair) || 0;
+    seen.set(pair, nth + 1);
+    const shift = (nth - (total.get(pair) - 1) / 2) * 16;
+    const line = svg('line', { class: legacy ? 'legacy' : e.relation_type, ...(!(idea?.[3]) && { 'marker-end': 'url(#arrow)' }) },
+      svg('title', {}, e.justification || 'Sin justificación (relación anterior)'));
+    const label = svg('text', { 'text-anchor': 'middle' }, legacy ? RELATIONS[e.relation_type] : idea[0]);
+    const hit = svg('line', { class: 'hit' }); // zona ancha, invisible, para acertar al pulsar
     const update = () => {
+      // La perpendicular se toma siempre en el mismo sentido: ida y vuelta no se superponen.
+      const [a, b] = [pos.get(first), pos.get(second)];
+      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const [dx, dy] = [(a.y - b.y) / length * shift, (b.x - a.x) / length * shift];
       const from = pos.get(e.source_annotation_id);
       const to = pos.get(e.target_annotation_id);
-      line.setAttribute('x1', from.x); line.setAttribute('y1', from.y);
-      line.setAttribute('x2', to.x); line.setAttribute('y2', to.y);
-      label.setAttribute('x', from.x + (to.x - from.x) / 3);
-      label.setAttribute('y', from.y + (to.y - from.y) / 3);
+      for (const el of [line, hit]) {
+        el.setAttribute('x1', from.x + dx); el.setAttribute('y1', from.y + dy);
+        el.setAttribute('x2', to.x + dx); el.setAttribute('y2', to.y + dy);
+      }
+      label.setAttribute('x', from.x + (to.x - from.x) * 0.45 + dx);
+      label.setAttribute('y', from.y + (to.y - from.y) * 0.45 + dy - 4);
     };
+    update();
     links.push({ source: e.source_annotation_id, target: e.target_annotation_id, update });
-    return [line, label];
+    const group = svg('g', { class: 'edge', 'data-edge': e.id, tabindex: 0, role: 'button',
+      'aria-label': `Relación: ${legacy ? RELATIONS[e.relation_type] : idea[0]}` }, hit, line, label);
+    group.addEventListener('click', () => inspect({ edge: e.id }));
+    group.addEventListener('keydown', (event) => { if (event.key === 'Enter') inspect({ edge: e.id }); });
+    return [group];
   });
 
   let graphSvg;
-  const dots = nodes.map((n) => {
-    const p = pos.get(n.id);
-    const circle = svg('circle', { cx: p.x, cy: p.y, r: 9 });
-    const text = svg('text', { x: p.x, y: p.y + 22, 'text-anchor': 'middle' }, clip(n.selected_text, 18));
-    const g = svg('g', { tabindex: 0, role: 'button', class: n.category, 'aria-label': `${LABELS[n.category]}: ${clip(n.selected_text, 80)}` },
-      svg('title', {}, n.selected_text), circle, text);
+  // El panel va dentro del grafo, así que también se ve en pantalla completa.
+  const inspect = (selected) => {
+    graphSelected = selected;
+    for (const el of graphSvg.querySelectorAll('g.selected')) el.classList.remove('selected');
+    const node = ideas.find((n) => n.id === selected?.node);
+    const edge = edges.find((e) => e.id === selected?.edge);
+    $('graphSelection').hidden = !node && !edge;
+    if (!node && !edge) return;
+    graphSvg.querySelector(node ? `g[data-id="${node.id}"]` : `g[data-edge="${edge.id}"]`).classList.add('selected');
+    $('detail').hidden = true;
+    const close = h('button', { type: 'button', className: 'btn closeSelection', textContent: 'Cerrar', onclick: () => inspect(null) });
+    const refresh = async (message) => { await loadGraph(); say(message, 'success'); };
+    if (node) {
+      const d = counts.get(node.id);
+      $('graphSelection').replaceChildren(
+        h('blockquote', { className: 'quote IDEA_CONTEXT', textContent: node.selected_text }),
+        h('div', { className: 'note small', textContent: node.note ? `Nota: ${node.note}` : 'Sin nota.' }),
+        ...(d ? [evidenceCount(d.counts)] : []),
+        connectControl(node, ideas, (created) => { graphSelected = { edge: created.id }; return refresh('Conexión creada.'); }),
+        h('div', { className: 'row' },
+          h('button', { type: 'button', className: 'btn fullDetail', textContent: 'Ver detalle completo', onclick: action(() => openDetail(node.id)) }),
+          close));
+    } else {
+      const idea = IDEA_RELATIONS[edge.relation_type];
+      const legacy = !edge.justification && (!idea || edge.relation_type === 'DEPENDS_ON');
+      const [from, to] = [edge.source_annotation_id, edge.target_annotation_id].map((id) => clip(ideas.find((n) => n.id === id).selected_text, 120));
+      const symmetric = !legacy && idea[3];
+      $('graphSelection').replaceChildren(
+        h('div', { className: 'relationType', textContent: `Tipo: ${legacy ? RELATIONS[edge.relation_type] : idea[0]}` }),
+        h('div', { className: 'relationDirection', textContent: symmetric ? `Sin dirección: «${from}» y «${to}»` : `Dirección: «${from}» → «${to}»` }),
+        h('div', { className: 'note relationJustification', textContent: edge.justification ? `Justificación: ${edge.justification}` : 'Sin justificación (relación anterior).' }),
+        h('div', { className: 'muted small', textContent: `Creada el ${when(edge.created_at)}` }),
+        retireControl(edge, () => { graphSelected = null; return refresh('Relación retirada.'); }),
+        h('div', { className: 'row' }, close));
+    }
+    $('graphSelection').scrollIntoView({ block: 'nearest' });
+  };
+  const dots = ideas.map((n) => {
+    const d = counts.get(n.id);
+    const summary = d ? `${d.counts.supports} a favor · ${d.counts.contradicts} en contra · ${d.counts.openQuestions} preg.` : '';
+    const circle = svg('circle', { r: 11 });
+    const text = svg('text', { 'text-anchor': 'middle' }, clip(n.selected_text, 22));
+    const meta = svg('text', { 'text-anchor': 'middle', class: 'graphMeta' }, summary);
+    const g = svg('g', { tabindex: 0, role: 'button', class: n.category, 'data-id': n.id, 'aria-label': `Idea: ${clip(n.selected_text, 80)}. ${d ? STATUS[d.status] : ''}. ${summary}` },
+      svg('title', {}, `${n.selected_text}\n${d ? STATUS[d.status] : ''}`), circle, text, meta);
     const place = () => {
       const current = pos.get(n.id);
       circle.setAttribute('cx', current.x); circle.setAttribute('cy', current.y);
-      text.setAttribute('x', current.x); text.setAttribute('y', current.y + 22);
+      text.setAttribute('x', current.x); text.setAttribute('y', current.y + 24);
+      meta.setAttribute('x', current.x); meta.setAttribute('y', current.y + 35);
       for (const link of links) if (link.source === n.id || link.target === n.id) link.update();
     };
+    place();
 
     let drag = null;
     g.addEventListener('pointerdown', (event) => {
@@ -640,28 +826,70 @@ async function loadGraph() {
       if (dist > 3) drag.moved = true;
       if (!drag.moved) return;
       const point = svgPoint(graphSvg, event);
-      pos.set(n.id, { x: clamp(point.x - drag.dx, margin, width - margin), y: clamp(point.y - drag.dy, margin, height - margin) });
+      pos.set(n.id, { x: point.x - drag.dx, y: point.y - drag.dy });
       place();
     });
+    const select = () => inspect({ node: n.id });
     const endDrag = (event) => {
       if (!drag) return;
       const wasDrag = drag.moved;
       drag = null;
       g.classList.remove('dragging');
       if (g.hasPointerCapture(event.pointerId)) g.releasePointerCapture(event.pointerId);
-      if (!wasDrag) action(() => openDetail(n.id))();
+      if (!wasDrag) select();
     };
     g.addEventListener('pointerup', endDrag);
     g.addEventListener('pointercancel', (event) => { drag = null; g.classList.remove('dragging'); if (g.hasPointerCapture(event.pointerId)) g.releasePointerCapture(event.pointerId); });
-    g.addEventListener('keydown', (event) => { if (event.key === 'Enter') action(() => openDetail(n.id))(); });
+    g.addEventListener('keydown', (event) => { if (event.key === 'Enter') select(); });
     return g;
   });
 
-  const legend = h('div', { className: 'row graphLegend' }, ...Object.entries(LABELS).map(([k, v]) => h('span', { className: `badge ${k}`, textContent: v })));
-  graphSvg = svg('svg', { viewBox: `0 0 ${width} ${height}`, class: 'graphSvg' }, svg('defs', {}, arrow), ...lines, ...dots);
-  $('graph').replaceChildren(graphSvg, legend);
+  graphSvg = svg('svg', { class: 'graphSvg' }, svg('defs', {}, arrow), ...frames, ...lines, ...dots);
+
+  // Zoom y desplazamiento mueven la ventana visible (viewBox).
+  let box;
+  const show = () => graphSvg.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`);
+  const fit = () => {
+    const w = Math.max(width, 400);
+    const tall = Math.max(height, 320);
+    box = { x: (width - w) / 2, y: (height - tall) / 2, w, h: tall };
+    show();
+  };
+  const zoom = (factor, center = { x: box.x + box.w / 2, y: box.y + box.h / 2 }) => {
+    const w = Math.min(Math.max(box.w * factor, 150), Math.max(width, 400) * 3);
+    const k = w / box.w;
+    box = { x: center.x - (center.x - box.x) * k, y: center.y - (center.y - box.y) * k, w, h: box.h * k };
+    show();
+  };
+  graphSvg.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    zoom(event.deltaY > 0 ? 1.15 : 1 / 1.15, svgPoint(graphSvg, event));
+  }, { passive: false });
+  let pan = null;
+  graphSvg.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || event.target.closest('g')) return;
+    pan = svgPoint(graphSvg, event);
+    graphSvg.setPointerCapture(event.pointerId);
+  });
+  graphSvg.addEventListener('pointermove', (event) => {
+    if (!pan) return;
+    const point = svgPoint(graphSvg, event);
+    box.x += pan.x - point.x;
+    box.y += pan.y - point.y;
+    show();
+  });
+  for (const type of ['pointerup', 'pointercancel']) graphSvg.addEventListener(type, () => { pan = null; });
+  fit();
+  graphView = { fit, zoom };
+  $('graph').replaceChildren(graphSvg);
+  inspect(graphSelected); // tras guardar o retirar se mantiene lo que se estaba mirando
   syncGraphFullscreen();
 }
+
+$('graphSource').onchange = action(() => { graphSource = $('graphSource').value; graphSelected = null; $('detail').hidden = true; return loadGraph(); });
+$('graphZoomIn').onclick = () => graphView?.zoom(1 / 1.25);
+$('graphZoomOut').onclick = () => graphView?.zoom(1.25);
+$('graphFit').onclick = () => graphView?.fit();
 
 const VIEWS = { capture: ['captureView', 'tabCapture'], ideas: ['ideasView', 'tabIdeas'], all: ['allView', 'tabAll'], graph: ['graphView', 'tabGraph'] };
 let view = 'ideas';
@@ -680,6 +908,9 @@ async function showView(name) {
     $(section).hidden = key !== name;
     $(tab).ariaPressed = String(key === name);
   }
+  // Las secciones globales viven en una sola pestaña cada una.
+  $('advanced').hidden = name !== 'capture';
+  $('backup').hidden = name !== 'all';
   $('ideaList').hidden = !!openIdea;
   $('dossier').hidden = !openIdea;
   await loadView();

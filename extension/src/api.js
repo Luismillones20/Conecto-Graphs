@@ -3,6 +3,7 @@
 import * as repo from './db/repository.js';
 import { buildDossiers, onlyDossier, summary } from './services/dossier.js';
 import { exportAll } from './services/export.js';
+import { classify, ideaGraph } from './services/graph.js';
 import * as v from './services/validate.js';
 
 async function existing(id) {
@@ -62,6 +63,22 @@ async function updateAnnotation(id, { note, category, ideaId, resolved }) {
   });
 }
 
+function createIdeaRelation(body) {
+  return repo.createIdeaRelation(
+    v.uuid(body.sourceId), v.uuid(body.targetId), v.oneOf(body.type, v.IDEA_RELATION_TYPES, 'type'),
+    v.text(body.justification, 'justification', v.JUSTIFICATION_MAX, { required: true }));
+}
+
+// El alta con destino comprueba y guarda en dos transacciones: este cerrojo, común a todas las vistas,
+// impide que la clasificación cambie entre las dos.
+const withIdeaLock = (fn) => navigator.locks.request('connected-reading:idea-state', fn);
+
+async function classifyIdea(id, { isIdea }) {
+  if (typeof isIdea !== 'boolean') throw v.httpError('isIdea debe ser true o false');
+  const annotationId = v.uuid(id);
+  return withIdeaLock(() => repo.markAnnotationAsIdea(annotationId, isIdea));
+}
+
 async function route(method, pathname, query, body) {
   const [, resource, id, sub] = pathname.split('/');
   switch (`${method} ${resource}${id ? '/:id' : ''}${sub ? `/${sub}` : ''}`) {
@@ -70,7 +87,12 @@ async function route(method, pathname, query, body) {
       const category = query.get('category') ? v.oneOf(query.get('category'), v.CATEGORIES, 'category') : null;
       return { annotations: await repo.listAnnotations({ category, q: v.text(query.get('q'), 'q', 200) }) };
     }
-    case 'POST annotations': return createAnnotation(body);
+    case 'POST annotations':
+      if (!body.ideaId || body.category === 'IDEA_CONTEXT') return createAnnotation(body);
+      return withIdeaLock(async () => {
+        await repo.checkDestination(v.uuid(body.ideaId));
+        return createAnnotation(body);
+      });
     case 'GET annotations/:id': return existing(id);
     case 'PATCH annotations/:id': return updateAnnotation(id, body);
     case 'GET annotations/:id/versions': await existing(id); return { versions: await repo.listVersions(id.toLowerCase()) };
@@ -87,8 +109,17 @@ async function route(method, pathname, query, body) {
       if (sourceId === targetId) throw v.httpError('Una anotación no puede relacionarse consigo misma');
       return repo.createRelation(sourceId, targetId, v.oneOf(body.type, v.RELATION_TYPES, 'type'));
     }
+    case 'PATCH annotations/:id/idea': return classifyIdea(id, body);
+    case 'GET idea-graph': return ideaGraph(await repo.snapshot(), query.get('source'));
+    case 'POST idea-relations': return createIdeaRelation(body);
+    case 'DELETE idea-relations/:id': return repo.endIdeaRelation(v.uuid(id));
     case 'GET graph': return { nodes: await repo.listAnnotations(), edges: await repo.listRelations() };
-    case 'GET ideas': return { ideas: buildDossiers(await repo.snapshot()).map(summary) };
+    case 'GET ideas': {
+      // confirmed: solo los destinos válidos. Sin él, todos los expedientes, contextos incluidos.
+      const data = await repo.snapshot();
+      const state = query.get('confirmed') && classify(data);
+      return { ideas: buildDossiers(data).filter((d) => !state || state.get(d.idea.id) === 'idea').map(summary) };
+    }
     case 'GET ideas/:id': {
       const data = await repo.snapshot();
       const found = buildDossiers(data).find((d) => d.idea.id === v.uuid(id));

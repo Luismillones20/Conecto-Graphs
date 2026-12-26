@@ -90,17 +90,23 @@
 
     <section id="graphView" hidden>
       <div id="graphShell" class="card graphShell">
+        <select id="graphSource" aria-label="Documento del grafo" hidden></select>
         <div class="row graphToolbar">
+          <button id="graphZoomOut" class="btn" type="button" aria-label="Alejar">−</button>
+          <button id="graphZoomIn" class="btn" type="button" aria-label="Acercar">+</button>
+          <button id="graphFit" class="btn" type="button">Ajustar</button>
           <button id="graphFullscreen" class="btn" type="button">Pantalla completa</button>
-          <span class="muted small">Arrastra los nodos para moverlos.</span>
         </div>
+        <span class="muted small">Pulsa un nodo para conectarlo con otra idea, o una línea para ver la relación. Arrastrar solo mueve. La rueda hace zoom.</span>
         <div id="graph" class="graphArea"></div>
+        <div id="graphSelection" class="card" hidden></div>
+        <div id="graphPending"></div>
       </div>
     </section>
 
     <section id="detail" class="card" hidden></section>
 
-    <details class="card" id="backup">
+    <details class="card" id="backup" hidden>
       <summary>Tus datos: guardado y copias</summary>
       <p class="saved">Tus anotaciones, ideas y relaciones se guardan automáticamente en este navegador. No necesitas descargar archivos para conservarlas.</p>
 
@@ -117,7 +123,7 @@
       <div id="importResult" class="small" role="status"></div>
     </details>
 
-    <details class="card" id="advanced">
+    <details class="card" id="advanced" hidden>
       <summary>Opciones avanzadas</summary>
       <label class="small" id="pdfReaderField"><input type="checkbox" id="pdfReader" /> Abrir los PDF con Connected Reading</label>
       <p class="muted small">Utiliza este lector cuando un documento no pueda abrirse automáticamente con Connected Reading.</p>

@@ -1,6 +1,6 @@
 // Selección, anclas y resaltados sobre una página. Compartido por el lector MIME y el manual.
 // Usa los globales de common.js (h, clip, LABELS).
-import { expand, locate, squash } from './anchor.js';
+import { accents, expand, locate, span, squash } from './anchor.js';
 
 export async function fingerprint(data) {
   const digest = await crypto.subtle.digest('SHA-256', data);
@@ -51,8 +51,8 @@ function rangeAt(textLayer, start, length) {
 export function selectionAnchor(range, textLayer, page) {
   if (!textLayer.contains(range.startContainer) || !textLayer.contains(range.endContainer)) return null;
   // La selección, no el rango: solo ella conserva los saltos de línea.
-  const selectedText = expand(String(getSelection())).trim();
-  const wanted = squash(selectedText);
+  const raw = expand(String(getSelection())).trim();
+  const wanted = squash(raw); // las posiciones se cuentan sobre el texto de la página, sin unir tildes
   if (!wanted) return null;
   const before = document.createRange();
   before.setStart(textLayer, 0);
@@ -66,7 +66,7 @@ export function selectionAnchor(range, textLayer, page) {
     prefix: text.slice(Math.max(0, start - 40), start),
     suffix: text.slice(start + wanted.length, start + wanted.length + 40),
   };
-  return anchor.rects.length ? { selectedText, anchor } : null;
+  return anchor.rects.length ? { selectedText: accents(raw), anchor } : null;
 }
 
 // Coloca las anotaciones de una página. `lost`: las que no se pueden ubicar con seguridad.
@@ -77,7 +77,7 @@ export function placeMarks(annotations, textLayer) {
     const at = locate(textLayer.textContent, a.anchor, a.selected_text);
     if (at === null) { lost.push(a); continue; }
     // Donde se guardó, sus rectángulos; si el texto se desplazó, se recalculan.
-    const rects = at === a.anchor.start ? a.anchor.rects : rectsOf(rangeAt(textLayer, at, squash(a.selected_text).length), textLayer);
+    const rects = at === a.anchor.start ? a.anchor.rects : rectsOf(rangeAt(textLayer, at, span(textLayer.textContent, at, a.selected_text)), textLayer);
     painted.push({ annotation: a, rects });
   }
   return { painted, lost };

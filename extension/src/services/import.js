@@ -1,11 +1,17 @@
 // Restaurar una copia JSON (de la extensión o del backend anterior): valida todo y escribe en una sola
 // transacción. Nunca sobrescribe: lo que ya existe se conserva tal como está.
 import { transaction } from '../db/database.js';
-import { addRelation, assertIntegrity } from '../db/repository.js';
+import { addRelation, assertIntegrity, checkIdeaRelation } from '../db/repository.js';
 import { FORMAT, FORMAT_VERSION } from './export.js';
+import { classify, isIdeaRelation } from './graph.js';
 import * as v from './validate.js';
 
 const MAX_RECORDS = 200_000;
+const TYPES = [...new Set([...v.RELATION_TYPES, ...v.IDEA_RELATION_TYPES])];
+
+// Los campos que esta versión no conoce se conservan. Se apartan los que se derivan de la fuente o de la base.
+const DERIVED = ['kind', 'url', 'title', 'domain', 'file_name', 'sha256', 'page_count', 'active_key', 'destination_key'];
+const unknown = (record) => Object.fromEntries(Object.entries(record).filter(([key]) => !DERIVED.includes(key)));
 
 function date(value, name) {
   const time = typeof value === 'string' ? Date.parse(value) : NaN;
@@ -41,7 +47,9 @@ function annotation(a, sources) {
   const category = v.oneOf(a.category, v.CATEGORIES, 'category');
   const resolved = optionalDate(a.resolved_at, 'resolved_at');
   if (resolved && category !== 'OPEN_QUESTION') throw v.httpError('Solo una pregunta abierta puede estar resuelta');
+  if (![undefined, null, true, false].includes(a.is_idea)) throw v.httpError('is_idea debe ser true, false o null');
   return {
+    ...unknown(a),
     id,
     source_id: origin.id,
     selected_text: v.text(a.selected_text, 'selected_text', 20000, { required: true }),
@@ -66,10 +74,12 @@ const version = (x) => ({
 });
 
 const relation = (r) => ({
+  ...unknown(r),
+  ...(r.justification !== undefined && { justification: v.text(r.justification, 'justification', v.JUSTIFICATION_MAX) }),
   id: v.uuid(r.id),
   source_annotation_id: v.uuid(r.source_annotation_id),
   target_annotation_id: v.uuid(r.target_annotation_id),
-  relation_type: v.oneOf(r.relation_type, v.RELATION_TYPES, 'relation_type'),
+  relation_type: v.oneOf(r.relation_type, TYPES, 'relation_type'),
   created_at: date(r.created_at, 'created_at'),
   ended_at: optionalDate(r.ended_at, 'ended_at'),
 });
@@ -103,15 +113,47 @@ const same = (a, b, keys) => keys.every((k) => JSON.stringify(a[k]) === JSON.str
 const versionKey = (x) => JSON.stringify([x.annotation_id, x.created_at, x.previous_note, x.current_note,
   x.previous_category, x.current_category, x.previous_resolved, x.current_resolved]);
 
+// Los mismos extremos y tipo, activos, son la misma relación aunque la copia traiga otro id.
+async function alreadyActive(t, { source_annotation_id: from, target_annotation_id: to, relation_type: type, ended_at }) {
+  if (ended_at) return false;
+  const keys = [`${from}|${to}|${type}`, ...(v.SYMMETRIC_TYPES.includes(type) ? [`${to}|${from}|${type}`] : [])];
+  for (const key of keys) if ((await t.by('relations', 'active_key', key)).length) return true;
+  return false;
+}
+
+// Por qué no puede entrar un vínculo, según cómo estaban los destinos antes de restaurar; o null.
+// Un vínculo ya retirado solo se omite si convertiría en idea algo pendiente.
+function blockedBy(r, before) {
+  const ends = isIdeaRelation(r) ? [r.source_annotation_id, r.target_annotation_id] : [r.target_annotation_id];
+  for (const id of ends) {
+    const state = before.get(id);
+    if (state === 'context' && !r.ended_at) return 'el destino está clasificado aquí como contexto';
+    if (state === 'pending' && (!r.ended_at || ['SUPPORTS', 'CONTRADICTS', 'RELATED_TO'].includes(r.relation_type))) {
+      return 'el destino está aquí por confirmar';
+    }
+  }
+  return null;
+}
+
+const STATE = { idea: 'idea', context: 'contexto', pending: 'por confirmar' };
+const classification = async (t) => classify({ annotations: await t.all('annotations'), versions: await t.all('versions'), relations: await t.all('relations') });
+
 export async function importBackup(content) {
   const data = parseBackup(content);
-  const report = { added: { sources: 0, annotations: 0, versions: 0, relations: 0 }, duplicates: 0, conflicts: [] };
+  const report = { added: { sources: 0, annotations: 0, versions: 0, relations: 0 }, duplicates: 0, conflicts: [], omitted: [] };
   await transaction('readwrite', async (t) => {
+    // Cómo estaba clasificado lo que ya había. En una base vacía no hay nada que proteger.
+    const before = await classification(t);
+    const differ = []; // clasificaciones de la copia que contradicen las de aquí
+    const quote = async (id) => `«${(await t.get('annotations', id))?.selected_text.slice(0, 60) ?? id}»`;
+    const omit = async (r, reason) => report.omitted.push(
+      `${await quote(r.source_annotation_id)} → ${await quote(r.target_annotation_id)} (${r.relation_type}): ${reason}.`);
     // La misma página o el mismo PDF puede existir aquí con otro id.
     const sourceIds = new Map();
     for (const s of data.sources) {
-      const local = await t.get('sources', s.id)
-        || (await t.by('sources', s.kind === 'WEB_PAGE' ? 'url' : 'sha256', s.url ?? s.sha256))[0];
+      // Una captura no tiene URL ni huella: solo coincide por id. Buscar con un valor vacío devolvería otra fuente.
+      const index = s.url ? 'url' : s.sha256 ? 'sha256' : null;
+      const local = await t.get('sources', s.id) || (index && (await t.by('sources', index, s[index]))[0]);
       if (local) { sourceIds.set(s.id, local.id); report.duplicates++; continue; }
       await t.add('sources', s);
       sourceIds.set(s.id, s.id);
@@ -128,6 +170,11 @@ export async function importBackup(content) {
         report.added.annotations++;
       } else if (same(local, a, ['source_id', 'selected_text', 'note', 'category', 'anchor', 'resolved_at'])) {
         report.duplicates++;
+        // Lo que ya está aquí no se reclasifica: si la copia dice otra cosa, se avisa.
+        const here = before.get(a.id);
+        if (here && typeof a.is_idea === 'boolean' && here !== (a.is_idea ? 'idea' : 'context')) {
+          differ.push(`«${local.selected_text.slice(0, 60)}»: aquí ${STATE[here]}, en la copia ${STATE[a.is_idea ? 'idea' : 'context']}.`);
+        }
       } else {
         kept.add(a.id);
         report.conflicts.push(`La anotación «${local.selected_text.slice(0, 60)}» es distinta en la copia: se conserva la de aquí.`);
@@ -142,8 +189,11 @@ export async function importBackup(content) {
     }
     const touched = new Set(added);
     for (const r of data.relations) {
-      if (kept.has(r.source_annotation_id) || await t.get('relations', r.id)) { report.duplicates++; continue; }
+      if (await t.get('relations', r.id) || await alreadyActive(t, r)) { report.duplicates++; continue; }
+      const reason = kept.has(r.source_annotation_id) ? 'la anotación de origen es distinta aquí' : blockedBy(r, before);
+      if (reason) { await omit(r, reason); continue; }
       try {
+        if (!r.ended_at && isIdeaRelation(r)) await checkIdeaRelation(t, r);
         await addRelation(t, r);
       } catch (e) {
         // Choca con lo que hay aquí (otro destino, otro label): se conserva lo local.
@@ -155,6 +205,16 @@ export async function importBackup(content) {
       report.added.relations++;
     }
     for (const id of touched) await assertIntegrity(t, id, { requireDestination: false });
+    // Red de seguridad: ni el historial añadido puede reclasificar lo que ya había.
+    const after = await classification(t);
+    for (const [id, state] of before) {
+      if (state && after.get(id) !== state) throw v.httpError(`La copia cambiaría la clasificación de ${await quote(id)}: no se restauró nada`, 409);
+    }
+    if (differ.length) report.conflicts.unshift([`Clasificaciones distintas (${differ.length}), se conserva la de aquí:`, ...differ].join('\n'));
   });
+  // Una sola entrada y la primera: el panel recorta la lista de avisos, no el texto de cada uno.
+  if (report.omitted.length) {
+    report.conflicts.unshift([`Vínculos omitidos (${report.omitted.length}). Siguen en la copia: confirma sus destinos y vuelve a restaurarla.`, ...report.omitted].join('\n'));
+  }
   return report;
 }
