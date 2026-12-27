@@ -1,4 +1,4 @@
-# Connected Reading
+# Connecto Graphs
 
 Extensión de Chrome para seguir cómo evolucionan tus ideas: cada idea tiene un expediente con lo que la respalda, lo que la contradice y lo que queda por resolver, sin perder de dónde salió cada fragmento. Todo es local: un usuario, sin servicios externos ni claves de terceros.
 
