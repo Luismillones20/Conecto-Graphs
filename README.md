@@ -1,4 +1,4 @@
-# Connected Reading
+# Conecto Graphs
 
 A Chrome extension for tracking how your ideas evolve. Every idea has a dossier showing what supports it, what contradicts it, and what remains unresolved — without ever losing track of where each excerpt came from. Everything is local: one user, no external services, and no third-party keys required.
 
