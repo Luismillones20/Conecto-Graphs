@@ -1,1 +1,1 @@
-Esquema y migraciones del producto anterior (AulaTrace), sin modificar. Se conservan como historial; no se aplican.
+Schema and migrations from the previous product (AulaTrace), left unmodified. They are kept for historical reference only; they are not applied.

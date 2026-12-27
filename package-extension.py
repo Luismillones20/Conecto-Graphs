@@ -1,4 +1,5 @@
-# Crea dist/connected-reading-<versión>.zip con lo que se distribuye: la carpeta extension/ sin la página de diagnóstico.
+# Creates dist/connected-reading-<version>.zip with the distributable files:
+# the extension/ folder without the diagnostic page.
 import json, pathlib, zipfile
 
 root = pathlib.Path(__file__).parent / 'extension'

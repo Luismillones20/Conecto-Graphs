@@ -1,93 +1,136 @@
 # Connected Reading
 
-Extensión de Chrome para seguir cómo evolucionan tus ideas: cada idea tiene un expediente con lo que la respalda, lo que la contradice y lo que queda por resolver, sin perder de dónde salió cada fragmento. Todo es local: un usuario, sin servicios externos ni claves de terceros.
+A Chrome extension for tracking how your ideas evolve. Every idea has a dossier showing what supports it, what contradicts it, and what remains unresolved — without ever losing track of where each excerpt came from. Everything is local: one user, no external services, and no third-party keys required.
 
-Funciona entera dentro de la extensión: sin servidor, sin base de datos que instalar, sin token y sin conexión a Internet para las funciones locales.
+The core works entirely inside the extension: no server, no database to install, no token, and no internet connection needed for local features.
 
-## Instalación
+## Installation
 
-En `chrome://extensions`, activa el modo desarrollador, **Cargar descomprimida** → carpeta `extension/` (o la carpeta donde descomprimas el paquete). Requiere Chrome 151 o posterior para abrir los PDF al navegar; en versiones anteriores queda el lector manual.
+In `chrome://extensions`, enable Developer mode, then **Load unpacked** → select the `extension/` folder (or the folder where you unpacked the release package). Chrome 151 or later is required to open PDFs while browsing; on earlier versions the manual reader is available instead.
 
-## Tus datos
+## Your data
 
-Todo se guarda automáticamente en IndexedDB, dentro del perfil de Chrome: no hace falta exportar nada para conservarlo.
+Everything is saved automatically in IndexedDB inside your Chrome profile — you do not need to export anything to keep it.
 
-- **Si desinstalas la extensión o borras el perfil, se pierden.** Guarda copias: panel → **Anotaciones** → **Tus datos: guardado y copias** → **Crear copia de seguridad**.
-- **Recuperar copia de seguridad** valida el archivo entero y lo escribe en una sola transacción. No duplica lo que ya tienes ni sobrescribe: si algo difiere, conserva lo de aquí y lo avisa.
-- La copia lleva fuentes, anotaciones, anclas de PDF, relaciones e historial. No lleva los PDF, ni la dirección desde la que los abriste, ni los accesos a archivos: al restaurar en otro equipo, abre cada PDF de nuevo y los resaltados reaparecen.
-- No hay sincronización entre navegadores ni cifrado propio.
-- Una extensión cargada descomprimida tiene un identificador ligado a su carpeta: si la mueves, Chrome la trata como otra, sin datos. Haz una copia antes.
+- **Uninstalling the extension or deleting your profile deletes your data.** Make backups: side panel → **Anotaciones** → **Tus datos: guardado y copias** → **Crear copia de seguridad** ("Create backup").
+- **Recuperar copia de seguridad** ("Restore backup") validates the entire file and writes it in a single transaction. It never duplicates or overwrites what you already have: if something differs, it keeps the local copy and reports the difference.
+- A backup includes sources, annotations, PDF anchors, relations, and history. It does **not** include the PDF files themselves, the URLs they were opened from, or file access grants: after restoring on another machine, reopen each PDF and the highlights will reappear.
+- There is no cross-browser sync and no custom encryption.
+- An unpacked extension has an ID tied to its folder: if you move the folder, Chrome treats it as a different extension with no data. Make a backup first.
 
-Si usaste una versión con backend, su exportación JSON se puede restaurar aquí.
+If you previously used a version with a backend, its JSON export can be restored here.
 
-## Uso
+## Usage
 
-1. Selecciona texto → clic derecho → **Guardar en Connected Reading**.
-2. Elige un label y escribe tu nota:
+1. Select text → right-click → **Guardar en Connected Reading** ("Save to Connected Reading").
+2. Choose a label and write your note:
 
-| Label | Vínculo con una idea |
+| Label | Link to an idea |
 |---|---|
-| Idea / Contexto | ninguno; abre su propio expediente, donde eliges si es idea o contexto |
-| Respalda | obligatorio |
-| Contradice | obligatorio |
-| Pregunta abierta | opcional; se puede resolver y reabrir |
+| Idea / Contexto (Idea / Context) | none; opens its own dossier, where you decide whether it is an idea or context |
+| Respalda (Supports) | required |
+| Contradice (Contradicts) | required |
+| Pregunta abierta (Open question) | optional; can be resolved and reopened |
 
-3. **Expedientes** muestra cada idea con su estado, evidencias, preguntas y cronología.
-   Cada respaldo o contradicción tiene **una sola** idea de destino. Puedes cambiarla desde la anotación o **retirarla del expediente**: el vínculo se cierra con fecha, pasa a **Vínculos anteriores** y deja de contar. Nada se borra.
-4. **Anotaciones** permite buscar, editar, cambiar de label y relacionar. **Grafo** muestra las ideas de un documento (ver abajo).
-5. **Exportar contexto (Markdown)**, en **Tus datos**, prepara ideas, evidencias y fuentes para compartirlas con una IA (no es una copia de seguridad). Cada expediente se puede exportar desde su vista.
+3. **Expedientes** ("Dossiers") shows each idea with its status, evidence, questions, and timeline. Every support or contradiction has **exactly one** target idea. You can change that target from the annotation or **retirarla del expediente** ("remove from dossier"): the link is closed with a timestamp, moves to **Vínculos anteriores** ("Previous links"), and stops counting. Nothing is deleted.
+4. **Anotaciones** ("Annotations") lets you search, edit, relabel, and relate entries. **Grafo** ("Graph") shows the ideas of a document (see below).
+5. **Exportar contexto (Markdown)** ("Export context") in **Tus datos** prepares ideas, evidence, and sources for sharing with an AI (it is not a backup). Each dossier can also be exported from its own view.
 
-El estado (**Sin contrastar, Con respaldo, Cuestionada, En tensión**) describe la evidencia guardada; no dice si la idea es cierta.
+The status (**Sin contrastar, Con respaldo, Cuestionada, En tensión** — Untested, Supported, Challenged, In tension) describes the evidence you have stored; it does not say whether an idea is true.
 
-## Grafo de ideas
+## Idea graph
 
-Un grafo por documento (cada PDF o página web; cada captura OCR cuenta como un documento aparte). Sus nodos son solo ideas; las evidencias y preguntas se consultan en el expediente de cada una.
+One graph per document (each PDF or web page; each OCR capture counts as a separate document). Its nodes are confirmed ideas only; evidence and questions are inspected in each idea's dossier.
 
-- **Idea o contexto:** tras guardar una Idea / Contexto, elige **Crear como idea** o **Guardar como contexto**. Se puede cambiar después. El contexto sigue en Expedientes y Anotaciones, fuera del grafo.
-- **Destinos:** solo una idea confirmada puede recibir nuevas evidencias, preguntas o relaciones. Dos ideas se relacionan siempre con justificación. Los vínculos anteriores se conservan.
-- **Por confirmar:** lo que no tiene elección. Las anotaciones anteriores que ya tenían evidencias, o preguntas vinculadas cuando ya eran Idea / Contexto, cuentan como ideas.
-- **Restaurar una copia** sobre datos existentes no cambia la clasificación de lo que ya había ni añade vínculos hacia contextos o pendientes; lo omitido se lista. Para recuperarlo, confirma la idea y restaura de nuevo.
-- **Relaciones:** depende de, desarrolla, apoya (con dirección); contradice y complementa (sin ella). Solo entre ideas del mismo documento, con justificación obligatoria (500 caracteres). Retirar una la cierra con fecha; con relaciones activas, la idea no puede pasar a contexto ni cambiar de label.
-- **Conectar:** pulsa un nodo → **Conectar con otra idea** → tipo, idea y justificación → **Crear conexión**. Arrastrar un nodo solo lo mueve. Pulsa una línea para ver la relación o retirarla.
-- Las relaciones creadas antes conservan su nombre y se dibujan discontinuas.
+- **Idea or context:** after saving an Idea / Contexto, choose **Crear como idea** ("Create as idea") or **Guardar como contexto** ("Save as context"). This can be changed later. Contexts stay in Dossiers and Annotations, outside the graph.
+- **Targets:** only a confirmed idea can receive new evidence, questions, or relations. Two ideas are always related with an explicit justification. Previous links are preserved.
+- **Por confirmar** ("To confirm"): items with no choice yet. Older annotations that already had evidence, or questions linked while they were Idea / Contexto, count as ideas.
+- **Restoring a backup** over existing data does not change the classification of existing items and does not add links toward contexts or pending items; skipped items are listed. To recover them, confirm the idea and restore again.
+- **Relations:** `depende de` (depends on), `desarrolla` (develops), `apoya` (supports — directed); `contradice` (contradicts) and `complementa` (complements — undirected). Only between ideas in the same document, with a mandatory justification (500 characters). Removing one closes it with a timestamp; while active relations exist, an idea cannot become context or change its label.
+- **Connecting:** click a node → **Conectar con otra idea** ("Connect to another idea") → type, idea, and justification → **Crear conexión** ("Create connection"). Dragging a node only moves it (positions are not persisted). Click a line to inspect or remove the relation. The graph also supports zoom, fit, and fullscreen.
+- Relations created before this schema keep their original names and are drawn as dashed lines.
+
+### Active reading from the graph
+
+Clicking a node or an edge shows a contextual detail panel without leaving your study flow:
+
+- **Evidence relation** (fragment/type/source/page): shows the original excerpt, source, and page/location when available. **Ir al origen** ("Go to source") is enabled only when there is valid PDF provenance (document SHA-256 and exact page); it opens the PDF at that page and focuses/highlights the original annotation. Web pages, OCR captures, and items without an exact location degrade gracefully: the action is disabled with an explanation (and a web link when applicable), never silently hidden.
+- **Idea-to-idea relation**: visually distinguished from evidence, shows the relation type, direction, and explicit justification.
+
+### Deterministic study sheet / review script
+
+In the Graph view, **Hoja de estudio / Guión de repaso (Markdown)** generates a linear, 100% deterministic Markdown document (no AI) from a connected subgraph of a chosen node or from a manual selection of confirmed ideas. It can be previewed, copied, or downloaded as `.md`.
+
+Section order:
+
+1. **Conceptos base** — ideas with no dependency inside the selection.
+2. **Desarrollo e ideas dependientes** — topologically ordered by `depende de` relations; each idea connection includes its relation type (`dependencia`, `desarrollo`, `apoyo`, `contradicción`, `complementariedad`) and explicit justification.
+3. **Evidencias y tensiones pendientes** — supports, contradictions, and open questions kept strictly separate (no "veracity level"; contradictions are never hidden).
+4. **Procedencia documental** — original excerpt, source name, and page/location when available (web and OCR entries degrade without breaking export).
+
+Dependency cycles are detected without looping forever: they are warned about in the UI and listed in a separate section for manual review. An isolated confirmed idea still produces a sheet with its evidence and provenance. This feature is read-only: it never modifies storage, backups, or history.
+
+### Devil's advocate / Exam questions (optional AI)
+
+A decoupled, optional panel (**Abogado del diablo / Preguntas de examen**) generates 2–3 demanding questions that cross the selected ideas, their relations, assumptions, edge cases, and contradictions; each question lists which ideas/relations it tests. Results are **ephemeral**: nothing is written to the graph, annotations, or history (copy or discard only). There is no "Save as open question" action because the current evidence model requires a single destination with document provenance, which a generated question does not have.
+
+Configuration is limited to three providers: **Gemini**, **Claude**, and **OpenAI**, plus an editable model name. Only the provider and model are stored locally in `chrome.storage.local`; the API key stays in memory for the current session and is never persisted or included in backups/exports. Without configuration or an API key, the feature simply stays disabled and the rest of the extension works normally.
+
+- **OpenAI:** Chat Completions endpoint with `Authorization: Bearer <API_KEY>`.
+- **Gemini:** native `generateContent` endpoint (`key` query parameter), `system_instruction`/`contents` payload.
+- **Claude (Anthropic):** native Messages endpoint (`x-api-key`, `anthropic-version`), `system`/`messages` payload. Anthropic's API blocks direct browser/extension calls via CORS; failures are reported clearly and suggest a compatible local proxy or another provider.
+
+Chrome MV3 does not grant host permissions to external endpoints in this extension, so requests to external providers can be blocked by CORS/origin permissions; errors are shown as clear, recoverable messages without mutating confirmed data. No API keys are hardcoded and no provider is required.
+
+## Local OCR (text and math formulas)
+
+The capture panel (**Capturar**) includes **Capturar texto de una imagen (OCR local)** with two modes:
+
+- **Text (Spanish / English):** local Tesseract.js v5 with bundled language data, no external service.
+- **Math formula (LaTeX):** local TeXlet int8 ONNX model with ONNX Runtime Web WASM; a KaTeX-rendered preview lets you verify the LaTeX before saving.
+
+OCR reads from a capture (`getDisplayMedia`) and fills an **editable draft** only. Only extracted text/LaTeX and metadata are ever stored (source kind `IMAGE_OCR`); **images are never saved**. OCR captures count as separate documents, have no page location, and degrade gracefully in provenance-aware views.
 
 ## PDF
 
-Abre un PDF como siempre (enlace o archivo local): se muestra en Connected Reading, con la misma dirección en la barra. Selecciona texto, elige un resaltador y completa la nota en el panel lateral, con las mismas reglas que en la web. Colores: Idea amarillo, Respalda verde, Contradice rojo, Pregunta azul; el nombre del label aparece además en el margen. Requiere Chrome 151 o posterior.
+Open a PDF as usual (link or local file): it is shown in Connected Reading at the same URL. Select text, choose a highlight color, and complete the note in the side panel with the same rules as on the web. Colors: Idea = yellow, Supports = green, Contradicts = red, Question = blue; the label name also appears in the margin. Requires Chrome 151 or later.
 
-- **Volver al visor de Chrome:** desmarca **Abrir los PDF con Connected Reading** en el panel (se conserva al reiniciar), (en **Opciones avanzadas**), o usa **Visor de Chrome** para el documento abierto.
-- Los PDF incrustados en páginas web no se interceptan. Los dañados o con contraseña pasan al visor de Chrome, sin anotaciones.
-- Los PDF **no salen de tu equipo**. Un documento solo se registra cuando lo subrayas: nombre, tamaño, páginas, metadatos y huella SHA-256. La dirección se guarda aparte y no entra en las copias.
-- Desde un expediente se vuelve a abrir la dirección y se salta al fragmento. Si ya no responde o su contenido cambió, usa **Elegir el archivo**.
-- Sin OCR ni miniaturas. Se selecciona dentro de una sola página.
-- Si instalas después otra extensión que abra PDF, Chrome le dará los documentos a ella.
+- **Back to Chrome's viewer:** uncheck **Abrir los PDF con Connected Reading** ("Open PDFs with Connected Reading") in the side panel under **Opciones avanzadas** ("Advanced options"), preserved across restarts, or use **Visor de Chrome** for the open document.
+- Embedded PDFs in web pages are not intercepted. Corrupted or password-protected PDFs fall back to Chrome's viewer without annotations.
+- **PDFs never leave your machine.** A document is only registered when you highlight something: name, size, page count, metadata, and SHA-256 fingerprint. The URL is stored separately and is not included in backups.
+- From a dossier you can reopen the URL and jump to the excerpt. If it no longer responds or its content changed, use **Elegir el archivo** ("Choose file").
+- No OCR or thumbnails on PDF pages. Selection stays within a single page.
+- If you install another PDF-opening extension later, Chrome will hand documents to that one.
 
-**Lector manual** (alternativa, y para Chrome anterior): **Capturar** → **Opciones avanzadas** → **Abrir PDF manualmente (alternativa)** → **Abrir PDF…**. El acceso al archivo se guarda en el navegador y es de solo lectura; si Chrome vuelve a pedirlo, pulsa **Restaurar**. El selector no admite archivos de carpetas del sistema como `AppData`.
+**Manual reader** (fallback, and for older Chrome): **Capturar** → **Opciones avanzadas** → **Abrir PDF manualmente (alternativa)** → **Abrir PDF…**. File access is stored in the browser and is read-only; if Chrome asks again, click **Restaurar** ("Restore"). The picker does not support system folder files such as `AppData`.
 
-PDF.js 6.5.438 va incluido en `extension/vendor/pdfjs/`, sin CDN. No trae decodificadores JBIG2/JPEG 2000 (imágenes de algunos escaneados) ni CMaps (texto CJK sin fuente incrustada).
+PDF.js 6.5.438 is bundled in `extension/vendor/pdfjs/`, with no CDN. It does not include JBIG2/JPEG 2000 decoders (images in some scans) or CMaps (CJK text without an embedded font).
 
-## Estructura
+## Structure
 
 ```text
 extension/
-  manifest.json, background.js (captura web), sidepanel.*, reader.* (visor PDF), viewer.* (lector manual)
-  marks.js, anchor.js, pdf-access.js, mime.js, common.js
-  src/api.js        operaciones y validación; todas las vistas pasan por aquí
-  src/db/           database.js, migrations.js (versiones del esquema), repository.js (reglas de integridad)
-  src/services/     graph.js, dossier.js, markdown.js, export.js, import.js, validate.js
-backend/, db/      versión anterior con Express y PostgreSQL; no interviene (solo diagnóstico y comparación)
+  manifest.json, background.js (web capture), sidepanel.*, reader.* (PDF viewer), viewer.* (manual reader)
+  marks.js, anchor.js, pdf-access.js, mime.js, common.js, ocr.js, mathocr.js
+  vendor/           bundled pdf.js, tesseract.js, TeXlet/ONNX Runtime Web, KaTeX (no CDN)
+  src/api.js        operations and validation; all views go through here
+  src/db/           database.js, migrations.js (schema versions), repository.js (integrity rules)
+  src/services/     graph.js, dossier.js, markdown.js, export.js, import.js, validate.js,
+                    study-sheet.js, devil-context.js, devil-advocate.js, ai-provider.js
+backend/, db/       legacy Express + PostgreSQL version; not used by the extension
+                    (diagnostics and comparison only)
 ```
 
-Las reglas se aplican en una transacción: el historial se escribe junto con cada cambio, label y relación no pueden divergir y las relaciones retiradas se cierran con fecha. Una idea con expediente, actual o pasado, no puede cambiar de label. Para cambiar el esquema se añade una entrada en `migrations.js`, sin tocar las publicadas.
+Rules are enforced in one transaction: history is written alongside every change, label and relation cannot diverge, and removed relations are closed with a timestamp. An idea with a dossier (current or past) cannot change its label. Schema changes are added as a new entry in `migrations.js` without touching published ones.
 
-## Empaquetar
+## Packaging
 
-`python package-extension.py` crea `dist/connected-reading-<versión>.zip`. No hay paso de compilación ni código remoto. Para publicarlo en Chrome Web Store faltan iconos (128 px como mínimo), política de privacidad, capturas y una cuenta de desarrollador.
+`python package-extension.py` creates `dist/connected-reading-<version>.zip`. There is no build step and no remote code. Publishing to the Chrome Web Store still requires icons (at least 128 px), a privacy policy, screenshots, and a developer account.
 
-## Pruebas
+## Tests
 
-`cd backend && npm install && npm test` (solo para desarrollo). Las reglas del producto se ejecutan contra IndexedDB si se define `PLAYWRIGHT_PATH`, y contra PostgreSQL si está disponible; lo que falte se omite. `ocr-intact.test.js` comprueba que el OCR no cambie respecto al commit `7183fff`.
+`cd backend && npm install && npm test` (development only). Product rules run against IndexedDB when `PLAYWRIGHT_PATH` is set, and against PostgreSQL when available; missing prerequisites are skipped. `ocr-intact.test.js` guards OCR files against the reference commit `7183fff` (intentional OCR v2 changes to formula metadata/preview require updating that reference guard).
 
-## Límites del MVP
+## MVP limitations
 
-No hay borrado de anotaciones ni relaciones, ni paginación; los expedientes se calculan leyendo toda la biblioteca. En el grafo, un grupo muy grande y denso puede tener líneas cruzadas. Fuera de alcance: IA, embeddings, recomendaciones y sincronización.
+There is no deletion of annotations or relations, and no pagination; dossiers are computed by reading the entire library. In the graph, a very large, dense group can have crossing lines. Out of scope: sync, embeddings, recommendations, and server-side persistence.
