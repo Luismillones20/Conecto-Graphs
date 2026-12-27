@@ -663,6 +663,102 @@ function retireControl(relation, done) {
   return button;
 }
 
+// ---------- Hoja de estudio / guión de repaso ----------
+let studySelected = null; // conjunto de ids elegidos en el panel; null = todos los del grafo actual
+let studyIdeas = [];      // ideas confirmadas del documento actual
+let studyText = '';       // último Markdown generado
+
+function syncStudyOptions() {
+  $('studyIdeas').replaceChildren(...studyIdeas.map((a) => {
+    const box = h('input', { type: 'checkbox', value: a.id, checked: !studySelected || studySelected.has(a.id) });
+    box.onchange = () => {
+      studySelected = new Set([...$('studyIdeas').querySelectorAll('input:checked')].map((el) => el.value));
+    };
+    return h('label', {}, box, h('span', { textContent: clip(a.selected_text, 110) }));
+  }));
+}
+
+async function generateStudySheet(rootId = null) {
+  const { connectedIdeaSubgraph, buildStudySheet, toStudyMarkdown } = await import('./src/services/study-sheet.js');
+  const [{ nodes, edges }] = await Promise.all([api('/graph')]);
+  const confirmed = new Set(studyIdeas.map((a) => a.id));
+  let ids;
+  if (rootId) {
+    ids = [...connectedIdeaSubgraph(rootId, studyIdeas, edges).ids];
+  } else {
+    const checked = [...$('studyIdeas').querySelectorAll('input:checked')].map((el) => el.value);
+    ids = checked.length ? checked : studyIdeas.map((a) => a.id);
+  }
+  ids = ids.filter((id) => confirmed.has(id));
+  if (!ids.length) throw new Error('Elige al menos una idea confirmada para generar la hoja de estudio.');
+  const dossiers = await Promise.all(ids.map((id) => api(`/ideas/${id}`)));
+  const model = buildStudySheet({ annotations: nodes, relations: edges, dossiers, selectedIds: ids, rootId });
+  const markdown = toStudyMarkdown(model);
+  studyText = markdown;
+  $('studyPreview').hidden = false;
+  $('studyPreview').value = markdown;
+  const warn = $('studyWarn');
+  if (model.cycle.length) {
+    warn.hidden = false;
+    warn.textContent = `Aviso: se detectó un ciclo en relaciones de dependencia (${model.cycle.length} ideas). Se incluyen en una sección separada para revisión manual.`;
+  } else {
+    warn.hidden = true;
+    warn.textContent = '';
+  }
+  return markdown;
+}
+
+function downloadStudyMarkdown() {
+  if (!studyText) return;
+  const url = URL.createObjectURL(new Blob([studyText], { type: 'text/markdown;charset=utf-8' }));
+  h('a', { href: url, download: 'hoja-de-estudio.md' }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---------- Abogado del diablo (IA opcional y desacoplada) ----------
+let devilResult = null; // efímero: nunca se escribe en storage ni en la base local
+
+const AI_DEFAULTS = { gemini: 'gemini-2.0-flash', claude: 'claude-3-5-haiku-latest', openai: 'gpt-4o-mini' };
+
+async function syncAiConfig() {
+  const { getConfig } = await import('./src/services/ai-provider.js');
+  const cfg = await getConfig();
+  $('devilGenerate').disabled = !cfg.enabled;
+  const provider = cfg.provider && AI_DEFAULTS[cfg.provider] ? cfg.provider : 'gemini';
+  $('aiProvider').value = provider;
+  $('aiModel').value = cfg.model || AI_DEFAULTS[provider];
+  $('aiModel').placeholder = AI_DEFAULTS[provider];
+  $('aiApiKey').value = ''; // nunca se rellena desde storage: la clave es efímera
+  if (!cfg.enabled) $('devilStatus').textContent = 'Proveedor de IA desactivado (opcional). El resto de la extensión funciona sin él.';
+  else $('devilStatus').textContent = `Proveedor opcional activo: ${cfg.provider} · ${cfg.model}`;
+}
+
+async function selectedIdeaIds(rootId) {
+  const { connectedIdeaSubgraph } = await import('./src/services/study-sheet.js');
+  const { nodes, edges } = await api('/graph');
+  const confirmed = new Set(studyIdeas.map((a) => a.id));
+  let ids;
+  if (rootId) ids = [...connectedIdeaSubgraph(rootId, studyIdeas, edges).ids];
+  else ids = [...$('studyIdeas').querySelectorAll('input:checked')].map((el) => el.value);
+  return { nodes, edges, ids: ids.filter((id) => confirmed.has(id)) };
+}
+
+async function generateDevil(rootId = null) {
+  const [{ getConfig }, { generateDevilQuestions }] = await Promise.all([
+    import('./src/services/ai-provider.js'), import('./src/services/devil-advocate.js'),
+  ]);
+  const config = await getConfig();
+  const { nodes, edges, ids } = await selectedIdeaIds(rootId);
+  const dossiers = config.enabled ? await Promise.all(ids.map((id) => api(`/ideas/${id}`))) : [];
+  devilResult = await generateDevilQuestions({ annotations: nodes, relations: edges, dossiers, selectedIds: ids, rootId }, { config });
+  $('devilStatus').textContent = devilResult.reason || (devilResult.status === 'ok' ? `${devilResult.questions.length} preguntas generadas (efímeras, no guardadas).` : '');
+  $('devilStatus').className = `small ${devilResult.status === 'ok' ? 'success' : 'error'}`;
+  $('devilResults').replaceChildren(...(devilResult.questions || []).map((q) => h('div', { className: 'devilQuestion' },
+    h('div', { textContent: q.question }),
+    h('div', { className: 'muted small devilTests', textContent: `Pone a prueba: ${q.tests.join(' · ')}` }))));
+  return devilResult;
+}
+
 // ---------- Grafo ----------
 function svg(tag, attrs, ...children) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -713,6 +809,8 @@ async function loadGraph() {
       : 'Aún no hay ideas. Guarda un fragmento como Idea / Contexto y elige «Crear como idea».' }));
   }
 
+  studyIdeas = ideas;
+  syncStudyOptions();
   const { positions: pos, groups, width, height } = layout(ideas.map((n) => n.id), edges);
   const counts = new Map(dossiers.map((d) => [d.idea.id, d]));
   const arrow = svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 19, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto' },
@@ -754,14 +852,34 @@ async function loadGraph() {
     links.push({ source: e.source_annotation_id, target: e.target_annotation_id, update });
     const group = svg('g', { class: 'edge', 'data-edge': e.id, tabindex: 0, role: 'button',
       'aria-label': `Relación: ${legacy ? RELATIONS[e.relation_type] : idea[0]}` }, hit, line, label);
-    group.addEventListener('click', () => inspect({ edge: e.id }));
-    group.addEventListener('keydown', (event) => { if (event.key === 'Enter') inspect({ edge: e.id }); });
+    group.addEventListener('click', () => { void inspect({ edge: e.id }); });
+    group.addEventListener('keydown', (event) => { if (event.key === 'Enter') void inspect({ edge: e.id }); });
     return [group];
   });
 
   let graphSvg;
+  // Procedencia y salto al origen (solo PDF con ubicación válida). No inventa datos: usa los guardados.
+  const provenance = (a) => {
+    const loc = a.anchor?.page ? `pág. ${a.anchor.page}` : 'ubicación no disponible';
+    return h('div', { className: 'muted small graphProvenance', textContent: `Fuente: ${origin(a)} · ${loc}` });
+  };
+  const originAction = (a) => {
+    if (a.kind === 'PDF_DOCUMENT' && a.sha256 && a.anchor?.page) {
+      return h('button', { type: 'button', className: 'btn openOrigin', textContent: 'Ir al origen', onclick: action(() => openReader(a)) });
+    }
+    const reason = a.kind === 'PDF_DOCUMENT' ? 'sin ubicación exacta en el PDF'
+      : a.kind === 'IMAGE_OCR' ? 'captura OCR (texto local, sin imagen ni página)'
+      : a.kind === 'WEB_PAGE' ? 'fuente web (sin página de PDF)'
+      : 'sin procedencia documental';
+    const row = h('div', { className: 'row graphOriginRow' },
+      h('button', { type: 'button', className: 'btn openOrigin', textContent: 'Ir al origen', disabled: true, title: `No disponible: ${reason}.` }),
+      h('span', { className: 'muted small', textContent: `No disponible: ${reason}.` }));
+    if (a.kind === 'WEB_PAGE' && a.url) row.append(h('a', { href: a.url, target: '_blank', rel: 'noreferrer', className: 'small', textContent: 'Abrir fuente web' }));
+    return row;
+  };
+
   // El panel va dentro del grafo, así que también se ve en pantalla completa.
-  const inspect = (selected) => {
+  const inspect = async (selected) => {
     graphSelected = selected;
     for (const el of graphSvg.querySelectorAll('g.selected')) el.classList.remove('selected');
     const node = ideas.find((n) => n.id === selected?.node);
@@ -770,27 +888,44 @@ async function loadGraph() {
     if (!node && !edge) return;
     graphSvg.querySelector(node ? `g[data-id="${node.id}"]` : `g[data-edge="${edge.id}"]`).classList.add('selected');
     $('detail').hidden = true;
-    const close = h('button', { type: 'button', className: 'btn closeSelection', textContent: 'Cerrar', onclick: () => inspect(null) });
+    const close = h('button', { type: 'button', className: 'btn closeSelection', textContent: 'Cerrar', onclick: () => { void inspect(null); } });
     const refresh = async (message) => { await loadGraph(); say(message, 'success'); };
     if (node) {
       const d = counts.get(node.id);
+      // El grafo trae la anotación sin unir la fuente; se completa para mostrar procedencia y saltar al origen.
+      const full = await api(`/annotations/${node.id}`).catch(() => node);
+      if (graphSelected?.node !== node.id) return; // otra selección llegó mientras cargaba
       $('graphSelection').replaceChildren(
-        h('blockquote', { className: 'quote IDEA_CONTEXT', textContent: node.selected_text }),
-        h('div', { className: 'note small', textContent: node.note ? `Nota: ${node.note}` : 'Sin nota.' }),
+        h('div', { className: 'relationType graphKind', textContent: `Tipo: ${LABELS[full.category] || full.category || 'Anotación'}` }),
+        h('blockquote', { className: `quote ${full.category || 'IDEA_CONTEXT'}`, textContent: full.selected_text }),
+        h('div', { className: 'note small', textContent: full.note ? `Nota: ${full.note}` : 'Sin nota.' }),
+        provenance(full),
+        originAction(full),
         ...(d ? [evidenceCount(d.counts)] : []),
         connectControl(node, ideas, (created) => { graphSelected = { edge: created.id }; return refresh('Conexión creada.'); }),
         h('div', { className: 'row' },
           h('button', { type: 'button', className: 'btn fullDetail', textContent: 'Ver detalle completo', onclick: action(() => openDetail(node.id)) }),
+          h('button', { type: 'button', className: 'btn studySubgraph', textContent: 'Hoja de estudio del subgrafo',
+            onclick: action(async () => { await generateStudySheet(node.id); downloadStudyMarkdown(); say('Hoja de estudio del subgrafo generada.', 'success'); }) }),
+          h('button', { type: 'button', className: 'btn devilSubgraph', textContent: 'Preguntas de examen (IA opcional)',
+            onclick: action(async () => { await generateDevil(node.id); }) }),
           close));
     } else {
       const idea = IDEA_RELATIONS[edge.relation_type];
+      const isEvidence = ['SUPPORTS', 'CONTRADICTS', 'RELATED_TO'].includes(edge.relation_type) && !idea;
       const legacy = !edge.justification && (!idea || edge.relation_type === 'DEPENDS_ON');
-      const [from, to] = [edge.source_annotation_id, edge.target_annotation_id].map((id) => clip(ideas.find((n) => n.id === id).selected_text, 120));
-      const symmetric = !legacy && idea[3];
+      const [from, to] = [edge.source_annotation_id, edge.target_annotation_id].map((id) => clip((ideas.find((n) => n.id === id) || { selected_text: 'Anotación' }).selected_text, 120));
+      const symmetric = !legacy && idea?.[3];
+      const kindLabel = isEvidence ? `Relación de evidencia: ${RELATIONS[edge.relation_type] || edge.relation_type}`
+        : `Relación entre ideas confirmadas: ${legacy ? (RELATIONS[edge.relation_type] || edge.relation_type) : idea[0]}`;
+      const originNode = isEvidence ? ideas.find((n) => n.id === edge.source_annotation_id) : null;
+      const originFull = originNode ? await api(`/annotations/${originNode.id}`).catch(() => originNode) : null;
+      if (graphSelected?.edge !== edge.id) return;
       $('graphSelection').replaceChildren(
-        h('div', { className: 'relationType', textContent: `Tipo: ${legacy ? RELATIONS[edge.relation_type] : idea[0]}` }),
+        h('div', { className: `relationType ${isEvidence ? 'graphEvidenceRelation' : 'graphIdeaRelation'}`, textContent: kindLabel }),
         h('div', { className: 'relationDirection', textContent: symmetric ? `Sin dirección: «${from}» y «${to}»` : `Dirección: «${from}» → «${to}»` }),
-        h('div', { className: 'note relationJustification', textContent: edge.justification ? `Justificación: ${edge.justification}` : 'Sin justificación (relación anterior).' }),
+        h('div', { className: 'note relationJustification', textContent: edge.justification ? `Justificación: ${edge.justification}` : (isEvidence ? 'Sin justificación (vínculo de evidencia).' : 'Sin justificación (relación anterior).') }),
+        ...(originFull ? [provenance(originFull), originAction(originFull)] : []),
         h('div', { className: 'muted small', textContent: `Creada el ${when(edge.created_at)}` }),
         retireControl(edge, () => { graphSelected = null; return refresh('Relación retirada.'); }),
         h('div', { className: 'row' }, close));
@@ -832,7 +967,7 @@ async function loadGraph() {
       pos.set(n.id, { x: point.x - drag.dx, y: point.y - drag.dy });
       place();
     });
-    const select = () => inspect({ node: n.id });
+    const select = () => { void inspect({ node: n.id }); };
     const endDrag = (event) => {
       if (!drag) return;
       const wasDrag = drag.moved;
@@ -885,7 +1020,7 @@ async function loadGraph() {
   fit();
   graphView = { fit, zoom };
   $('graph').replaceChildren(graphSvg);
-  inspect(graphSelected); // tras guardar o retirar se mantiene lo que se estaba mirando
+  void inspect(graphSelected); // tras guardar o retirar se mantiene lo que se estaba mirando
   syncGraphFullscreen();
 }
 
@@ -893,6 +1028,39 @@ $('graphSource').onchange = action(() => { graphSource = $('graphSource').value;
 $('graphZoomIn').onclick = () => graphView?.zoom(1 / 1.25);
 $('graphZoomOut').onclick = () => graphView?.zoom(1.25);
 $('graphFit').onclick = () => graphView?.fit();
+$('studyDownload').onclick = action(async () => { await generateStudySheet(); downloadStudyMarkdown(); say('Hoja de estudio generada.', 'success'); });
+$('studyCopy').onclick = action(async () => {
+  await generateStudySheet();
+  await navigator.clipboard.writeText(studyText);
+  say('Hoja de estudio copiada al portapapeles.', 'success');
+});
+$('aiProvider').onchange = () => {
+  const p = $('aiProvider').value;
+  $('aiModel').placeholder = AI_DEFAULTS[p] || '';
+  if (!$('aiModel').value || Object.values(AI_DEFAULTS).includes($('aiModel').value)) $('aiModel').value = AI_DEFAULTS[p] || '';
+};
+$('aiSave').onclick = action(async () => {
+  const { saveConfig } = await import('./src/services/ai-provider.js');
+  await saveConfig({ provider: $('aiProvider').value, model: $('aiModel').value, apiKey: $('aiApiKey').value });
+  await syncAiConfig();
+  say('Proveedor de IA opcional configurado (la clave no se ha guardado).', 'success');
+});
+$('aiDisable').onclick = action(async () => {
+  const { disable } = await import('./src/services/ai-provider.js');
+  await disable();
+  devilResult = null;
+  $('devilResults').replaceChildren();
+  await syncAiConfig();
+  say('Proveedor de IA desactivado.', 'success');
+});
+$('devilGenerate').onclick = action(() => generateDevil());
+$('devilCopy').onclick = action(async () => {
+  const { formatQuestionsMarkdown } = await import('./src/services/devil-advocate.js');
+  if (!devilResult) throw new Error('Genera primero las preguntas.');
+  await navigator.clipboard.writeText(formatQuestionsMarkdown(devilResult));
+  say('Preguntas copiadas (no se han guardado).', 'success');
+});
+syncAiConfig().catch(() => {});
 
 const VIEWS = { capture: ['captureView', 'tabCapture'], ideas: ['ideasView', 'tabIdeas'], all: ['allView', 'tabAll'], graph: ['graphView', 'tabGraph'] };
 let view = 'ideas';

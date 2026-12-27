@@ -103,3 +103,26 @@ svg g.dragging { cursor: grabbing; }
 #importResult { white-space: pre-wrap; margin-top: 8px; }
 #pdfReaderField { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
 #pdfReaderField input { width: auto; margin: 0; }
+
+/* Detalle contextual del grafo (nodo/arista) */
+.graphKind { font-weight: 600; }
+.graphIdeaRelation { color: #1d4ed8; font-weight: 600; }
+.graphEvidenceRelation { color: #7c3aed; font-weight: 600; }
+.graphProvenance { margin-top: 2px; }
+.graphOriginRow { align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn.openOrigin[disabled] { opacity: 0.55; cursor: not-allowed; }
+
+/* Hoja de estudio / guión de repaso */
+#studyBox { margin-top: 4px; }
+.studyIdeas { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow: auto; margin: 6px 0; }
+.studyIdeas label { display: flex; align-items: flex-start; gap: 6px; font-size: 0.9rem; }
+.studyIdeas input { width: auto; margin: 2px 0 0; }
+.studyWarn { color: var(--warn, #b45309); font-weight: 600; white-space: pre-line; }
+.studyPreview { width: 100%; font-family: ui-monospace, monospace; font-size: 0.8rem; margin: 6px 0; }
+
+/* Abogado del diablo (IA opcional, resultados efímeros) */
+#devilBox { margin-top: 4px; }
+#aiConfigBox input { width: 100%; margin-bottom: 6px; }
+.devilResults { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.devilQuestion { border-left: 3px solid var(--primary); padding: 6px 8px; background: var(--bg-elev); }
+.devilTests { margin-top: 4px; }

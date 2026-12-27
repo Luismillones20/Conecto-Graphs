@@ -101,6 +101,46 @@
         <div id="graph" class="graphArea"></div>
         <div id="graphSelection" class="card" hidden></div>
         <div id="graphPending"></div>
+        <details id="studyBox" class="card">
+          <summary>Hoja de estudio / Guión de repaso (Markdown)</summary>
+          <p class="muted small">Genera un documento determinista (sin IA) a partir de ideas confirmadas. Pulsa un nodo y usa «Hoja de estudio del subgrafo» para incluir sus conexiones, o elige varias ideas aquí.</p>
+          <div id="studyIdeas" class="studyIdeas"></div>
+          <div id="studyWarn" class="small studyWarn" role="status" hidden></div>
+          <textarea id="studyPreview" class="studyPreview" rows="8" readonly aria-label="Vista previa de la hoja de estudio" hidden></textarea>
+          <div class="row">
+            <button id="studyDownload" class="btn primary" type="button">Descargar hoja (.md)</button>
+            <button id="studyCopy" class="btn" type="button">Copiar Markdown</button>
+          </div>
+        </details>
+        <details id="devilBox" class="card">
+          <summary>Abogado del diablo / Preguntas de examen (opcional, con IA)</summary>
+          <p class="muted small">Función opcional y desacoplada: sin proveedor configurado el grafo sigue funcionando igual. Las preguntas son efímeras: no se guardan en anotaciones, grafo ni historial; puedes copiarlas o descartarlas.</p>
+          <p class="muted small">No se ofrece «Guardar como pregunta abierta» automáticamente: el modelo actual exige procedencia documental y un único destino, y una pregunta generada no tiene origen propio.</p>
+          <details id="aiConfigBox">
+            <summary>Configurar proveedor opcional</summary>
+            <label class="label" for="aiProvider">Proveedor</label>
+            <select id="aiProvider">
+              <option value="gemini">Gemini</option>
+              <option value="claude">Claude</option>
+              <option value="openai">OpenAI</option>
+            </select>
+            <label class="label" for="aiModel">Modelo (editable)</label>
+            <input id="aiModel" type="text" placeholder="gemini-2.0-flash" />
+            <label class="label" for="aiApiKey">API Key (efímera, no se guarda)</label>
+            <input id="aiApiKey" type="password" autocomplete="off" placeholder="Pega tu clave solo para esta sesión" />
+            <div class="row">
+              <button id="aiSave" class="btn primary" type="button">Guardar configuración local</button>
+              <button id="aiDisable" class="btn" type="button">Desactivar IA</button>
+            </div>
+            <p class="muted small">Solo se guarda el proveedor y el modelo en este navegador; la API key no se persiste ni se incluye en copias/historial. En MV3 los endpoints externos pueden fallar por CORS/permisos de origen (el manifiesto no se modifica). La API de Anthropic (Claude) no admite llamadas directas desde navegador/extensión por CORS.</p>
+          </details>
+          <div id="devilStatus" class="small" role="status"></div>
+          <div class="row">
+            <button id="devilGenerate" class="btn primary" type="button">Generar 2–3 preguntas</button>
+            <button id="devilCopy" class="btn" type="button">Copiar</button>
+          </div>
+          <div id="devilResults" class="devilResults"></div>
+        </details>
       </div>
     </section>
 
